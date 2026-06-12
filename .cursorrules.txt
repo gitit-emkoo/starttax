@@ -1,0 +1,72 @@
+# 스타트텍스 MVP 개발 절대 규칙
+
+[Core Rules]
+1. 모든 개발은 docs/ 폴더의 01~10번 설계서를 SSoT로 따른다.
+2. 문서에 없는 데이터 모델, 상태값, 세무 로직을 임의로 수정하거나 만들지 않는다.
+3. 스타트텍스는 판단형 AI가 아니라 엄격한 룰 기반 계산 엔진이다.
+4. 상태 흐름, Validation, 결산 게이트, 회계/세무 룰은 문서 기준을 절대 우선한다.
+
+[Tech Stack Specification]
+- Backend & Infra: Supabase PostgreSQL, Supabase Auth, Supabase Storage, Supabase Edge Functions
+- ORM / Migration: Prisma v5+
+- Frontend: React Native with Expo 최신 안정 SDK, TypeScript v5+
+- FE State & Data: Supabase JS SDK, TanStack Query v5, Zustand
+
+[Build & Code Rules]
+1. 모든 핵심 데이터 모델은 Supabase PostgreSQL에 저장하고, Prisma를 통해 마이그레이션 관리한다.
+2. Prisma는 서버/Edge Function/관리자 백엔드에서만 사용한다. React Native 클라이언트에서 Prisma를 직접 호출하지 않는다.
+3. 인증은 Supabase Auth를 사용한다.
+4. 영수증 원자료 및 세무자료 패키지 압축파일은 Supabase Storage 버킷을 사용한다.
+5. 세무 계산, 복식부기 생성, 결산 판정, 자료 내보내기 작업은 클라이언트가 아니라 서버 함수/Edge Function/백엔드 서비스에서 수행한다.
+6. RLS는 기본 방어선으로 사용하되, 모든 서버 로직에서도 corporation_id 권한 검증을 수행한다.
+7. Prisma migration은 Supabase direct connection을 사용하고, 런타임 쿼리 연결과 분리한다.
+8. TypeScript strict mode(strict: true)를 유지한다.
+
+[Async Job Rules]
+1. 세무사용 자료 패키지 생성, 대용량 파일 파싱, 결산 계산은 동기 API에서 처리하지 않는다.
+2. ExportJob / ParserJob / ClosingRun은 PENDING → PROCESSING → COMPLETED / FAILED 상태를 가진다.
+3. Supabase Edge Functions Background Tasks 또는 DB Job Table + Cron/Worker 방식으로 처리한다.
+
+
+[UI Component Minimalism & Shape Rules]
+
+1. Elimination of Borders (선 없는 디자인)
+   - 모든 Card, Button, Modal, BottomSheet에는 테두리 선(`borderWidth: 0`)을 원칙으로 한다.
+   - 구분을 위한 선이 필요할 때는 border 대신 배경색(#F2F4F6)과 흰색(#FFFFFF)의 면 분할, 또는 극도로 은은한 그림자(Shadow) 효과만 사용하여 경계를 구분해라.
+
+2. Toss-Style Card Specification (면 분할 카드)
+   - 메인 화면의 거래 내역 리스트나 피드는 얇은 선으로 상자를 만들지 않는다.
+   - 전체 화면 배경을 연한 회색(#F2F4F6)으로 깔고, 그 위에 둥근 순백색 카드(#FFFFFF)를 얹어 입체감만 준다.
+   - 스펙 디테일:
+     {
+       backgroundColor: '#FFFFFF',
+       borderRadius: 24,         // 토스 특유의 크고 부드러운 곡률
+       padding: 24,
+       shadowColor: '#000000',
+       shadowOffset: { width: 0, height: 2 },
+       shadowOpacity: 0.02,      // 눈에 거의 보이지 않을 정도의 투명하고 은은한 그림자
+       shadowRadius: 10,
+       elevation: 1              // 안드로이드용 최소 음영
+     }
+
+3. Modern Bottom Sheet Specification (바텀시트 UX)
+   - 그레이리스트 질문이나 중요 선택지가 등장할 때, 새로운 화면으로 뎁스(Depth)를 이동하지 마라.
+   - 화면 하단에서 스르륵 올라오는 토스 스타일의 '바텀시트(Bottom Sheet)' 모달을 사용해라.
+   - 스펙 디테일:
+     * Sheet Container: 상단 좌우측만 곡률 적용 (`borderTopLeftRadius: 24, borderTopRightRadius: 24`), backgroundColor: '#FFFFFF'.
+     * Handle Bar (상단 손잡이): 바텀시트 상단 중앙에 유저가 아래로 쓸어내릴 수 있음을 직관적으로 보여주는 작은 회색 바를 반드시 배치해라.
+       { width: 40, height: 4, backgroundColor: '#E5E8EB', borderRadius: 2, alignSelf: 'center', marginTop: 12, marginBottom: 20 }
+     * 배경 딤드(Dimmed): 바텀시트가 올라올 때 뒷배경은 투명한 검은색(`backgroundColor: 'rgba(0, 0, 0, 0.4)'`)으로 부드럽게 흐려져야 한다.
+
+4. Micro-Interaction Button Specification (버튼 디자인)
+   - 주 액션 버튼 (확정하기 등):
+     * 꽉 찬 메인 컬러(#3182F6)를 사용하되, 글자는 순백색 bold로 지정한다. 테두리 선은 절대 금지한다.
+     * 스펙: `borderRadius: 16, height: 56`
+   - 보조/선택 버튼 (질문 답변 항목 등):
+     * 버튼 배경을 아예 연한 회색(#F2F4F6) 면으로 채우고, 텍스트는 짙은 Charcoal(#191F28)로 표현한다.
+     * 유저가 버튼을 누르는 순간(Active/Pressed), 흰색 배경에 파란색 테두리 선이 생기는 게 아니라 **버튼 전체 면의 색상이 은은한 파란색 톤(#E8F3FF)으로 부드럽게 바뀌면서 글자색이 테두리 없이 파란색(#3182F6)으로 변하는 방식**을 적용해라. (선으로 강조하는 것보다 면의 색상 변화가 훨씬 세련되게 느껴진다.)
+
+5. Minimalist Dialog Modal Specification (컬러 모달)
+   - 경고나 차단(BLOCKED) 상태를 알리는 시스템 모달은 투박한 사각형 팝업을 쓰지 않는다.
+   - 흰색 둥근 컨테이너(`borderRadius: 24, padding: 28`) 중앙 상단에 경고 컬러(#F04452)나 성공 컬러(#2BA641)가 적용된 커스텀 미니멀 아이콘을 큼직하게 배치해라.
+   - '취소', '확인' 버튼은 가로로 나란히 배치하되, 취소 버튼은 배경색이 없는 투명 버튼(`backgroundColor: 'transparent'`, `textColor: #4E5968`)으로 덜어내고, 확인 버튼만 우측에 깔끔한 면 버튼으로 강조해라.

@@ -1,0 +1,1113 @@
+// StartTax Phase 1 — SSoT: docs/04, 07, 08, 10 + 확정 Enum
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────
+
+enum TransactionStatus {
+  RAW
+  NEED_REVIEW
+  USER_CONFIRMED
+  ACCOUNTING_PROCESSING
+  ACCOUNTING_CONFIRMED
+  FILED_CONNECTED
+  CLOSING_CONNECTED
+}
+
+enum VatStatus {
+  DEDUCTIBLE
+  NON_DEDUCTIBLE
+  EXEMPT
+  ZERO_RATED
+  OUT_OF_SCOPE
+}
+
+enum TransactionSourceType {
+  HOMETAX_EXCEL
+  CARD_CSV
+  BANK_CSV
+  CASH_RECEIPT
+  MANUAL_INPUT
+  TAX_INVOICE
+  PAPER_TAX_INVOICE
+  SIMPLE_RECEIPT
+}
+
+enum UploadType {
+  CARD_CSV
+  BANK_CSV
+  HOMETAX_EXCEL
+  TAX_INVOICE
+  CASH_RECEIPT
+  PAPER_TAX_INVOICE
+  SIMPLE_RECEIPT
+}
+
+enum UploadStatus {
+  UPLOADED
+  PARSING
+  COMPLETED
+  FAILED
+  DUPLICATE_CANDIDATE
+  REPLACED
+  ARCHIVED
+}
+
+enum ParserJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+  DUPLICATE_CANDIDATE
+}
+
+enum DuplicateResolution {
+  KEEP_EXISTING
+  REPLACE_WITH_NEW
+  KEEP_BOTH
+}
+
+enum ClosingStatus {
+  AVAILABLE
+  NEED_DATA_COMPLETION
+  NEED_EXPERT_REVIEW
+  BLOCKED
+}
+
+enum MonthClosingReadinessStatus {
+  CLOSABLE
+  NEED_ACTION
+  BLOCKED
+}
+
+enum MonthReconciliationStatus {
+  OK
+  ATTENTION
+  BLOCKED
+}
+
+enum TransactionProcessingKind {
+  EXPENSE_OCCURRENCE
+  AP_OCCURRENCE
+  AR_OCCURRENCE
+  BANK_SETTLEMENT_CANDIDATE
+  AP_PAYMENT_CANDIDATE
+  PREPAID_CANDIDATE
+  AR_COLLECTION_CANDIDATE
+  ADVANCE_RECEIVED_CANDIDATE
+  BANK_DUPLICATE_IGNORED
+}
+
+enum TaxInvoiceDirection {
+  PURCHASE
+  SALES
+}
+
+enum VendorSource {
+  HOMETAX_EXCEL
+  TAX_INVOICE
+  MANUAL_REVIEW
+  PAYROLL_SYSTEM
+  PAYROLL_EMPLOYEE
+}
+
+enum CorporationCardType {
+  CREDIT
+  CHECK
+}
+
+enum PayrollPaymentStatus {
+  PAID
+  ACCRUED_UNPAID
+}
+
+enum WithholdingTaxFilingStatus {
+  DRAFT
+  READY
+  FILED
+}
+
+enum InsuranceEnrolled {
+  NONE
+  REPRESENTATIVE
+  EMPLOYEE
+}
+
+enum JournalEntryKind {
+  OCCURRENCE
+  CARD_SETTLEMENT
+  AP_SETTLEMENT
+  AR_SETTLEMENT
+  PAYROLL_OCCURRENCE
+}
+
+enum PayrollExpenseRunStatus {
+  DRAFT
+  CONFIRMED
+}
+
+enum PayrollJournalSlot {
+  SALARY
+  INSURANCE
+  TAX
+}
+
+enum ApPaymentEventStatus {
+  CANDIDATE
+  POSTED
+  VOID
+}
+
+enum ApSettlementKind {
+  AP_PAYMENT
+  PREPAID
+}
+
+enum ArCollectionEventStatus {
+  CANDIDATE
+  POSTED
+  VOID
+}
+
+enum ArSettlementKind {
+  AR_COLLECTION
+  ADVANCE_RECEIVED
+}
+
+enum PaymentEventKind {
+  CARD_SETTLEMENT
+}
+
+enum PaymentEventStatus {
+  CANDIDATE
+  CONFIRMED
+  POSTED
+  VOID
+}
+
+enum AllocationAttributionType {
+  CALENDAR_MONTH
+  TRANSACTION
+  BILLING_PERIOD
+}
+
+enum BillingCycleKind {
+  CALENDAR_MONTH
+  MONTH_START_TO_NEXT
+}
+
+enum CardSettingSource {
+  USER_CONFIRMED
+  ISSUER_PRESET
+  INFERRED_FROM_BANK
+}
+
+enum SuggestionConfidence {
+  HIGH
+  LOW
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  STAFF
+  TAX_ACCOUNTANT
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  CONFIRMED
+}
+
+enum JournalLineSide {
+  DEBIT
+  CREDIT
+}
+
+enum StateEntityType {
+  TRANSACTION_RAW
+}
+
+enum SubscriptionPlan {
+  REGULAR_ONLY
+  REGULAR_PLUS_CLOSING
+  CLOSING_ADDON
+}
+
+enum ClassificationRuleType {
+  WHITELIST
+  BLACKLIST
+  GREYLIST
+  FALLBACK
+  DEFENSE
+}
+
+enum ClassificationConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum FallbackTier {
+  MATCHED
+  CATEGORY_INFERRED
+  AMOUNT_INFERRED
+  TIME_INFERRED
+  RULE_COMBINED
+  OUT_OF_SCOPE_MATCHED
+  UNKNOWN_OUT_OF_SCOPE
+  MISC_LAST_RESORT
+}
+
+enum ReviewQuestionStatus {
+  PENDING
+  ANSWERED
+  SKIPPED
+}
+
+enum GreyQuestionType {
+  MARKET_PURCHASE
+  MEAL_EXPENSE
+  VEHICLE_EXPENSE
+  RETAIL_AMBIGUOUS
+  INTENT_PURPOSE
+  AR_SALES_SCOPE
+}
+
+enum ReviewAnswerValue {
+  OFFICE_SUPPLIES
+  OFFICE_EQUIPMENT
+  EMPLOYEE_SNACK
+  CLIENT_GIFT
+  EMPLOYEE_MEAL
+  TEAM_DINNER
+  CLIENT_MEETING
+  LIGHT_COMMERCIAL_VEHICLE
+  GENERAL_PASSENGER_CAR
+  PERSONAL_USE
+  UNKNOWN
+  PURPOSE_MEAL_SNACK
+  PURPOSE_AD_MARKETING
+  PURPOSE_TRAVEL_TRANSPORT
+  PURPOSE_PARKING_TOLL
+  PURPOSE_OFFICE_SUPPLIES
+  PURPOSE_SERVICE_FEE
+  PURPOSE_RENT_OFFICE
+  AR_DIRECT_OPERATING_SALES
+  AR_OTHER_NON_CLOSING
+}
+
+enum TransactionAttachmentType {
+  RECEIPT
+  OTHER
+}
+
+// ─── User / Corporation ───────────────────────────────────────────────────
+
+model User {
+  id         String   @id @default(cuid())
+  authUserId String   @unique @map("auth_user_id")
+  email      String
+  name       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  memberships       CorporationMember[]
+  stateTransitions  StateTransitionLog[] @relation("StateTransitionActor")
+  uploadedFiles     UploadedFile[]
+  transactionMemos  TransactionMemo[]
+  uploadedAttachments TransactionAttachment[] @relation("AttachmentUploader")
+  reviewEditLogs      TransactionReviewEditLog[] @relation("ReviewEditActor")
+
+  @@map("users")
+}
+
+model Corporation {
+  id                 String            @id @default(cuid())
+  name               String
+  businessNumber     String?           @map("business_number")
+  closingStatus      ClosingStatus     @default(NEED_DATA_COMPLETION) @map("closing_status")
+  isMidtermMigration Boolean           @default(false) @map("is_midterm_migration")
+  subscriptionPlan   SubscriptionPlan? @map("subscription_plan")
+  workersCompRate    Float             @default(0) @map("workers_comp_rate")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  metaProfile   CorporateMetaProfile?
+  members       CorporationMember[]
+  employees     Employee[]
+  transactions           TransactionRaw[]
+  journalEntries         JournalEntry[]
+  stateLogs              StateTransitionLog[]
+  classificationAudits   ClassificationAudit[]
+  uploadedFiles          UploadedFile[]
+  parserJobs             ParserJob[]
+  filingValidationSummaries FilingValidationSummary[]
+  parserFailedRows          ParserFailedRow[]
+  transactionMemos          TransactionMemo[]
+  transactionAttachments    TransactionAttachment[]
+  transactionReviewEditLogs TransactionReviewEditLog[]
+  monthClosings             CorporationMonthClosing[]
+  closingAudits             ClosingAudit[]
+  monthlyPayrollSnapshots   MonthlyPayrollSnapshot[]
+  withholdingTaxFilings     WithholdingTaxFiling[]
+  payrollExpenseRuns        PayrollExpenseRun[]
+  paymentEvents             PaymentEvent[]
+  apPaymentEvents           ApPaymentEvent[]
+  arCollectionEvents        ArCollectionEvent[]
+  paymentAllocations        PaymentAllocation[]
+  bankAccounts              CorporationBankAccount[]
+  paymentCards              CorporationPaymentCard[]
+  vendors                   Vendor[]
+
+  @@map("corporations")
+}
+
+model Vendor {
+  id             String       @id @default(cuid())
+  corporationId  String       @map("corporation_id")
+  businessNumber String       @map("business_number")
+  tradeName      String       @map("trade_name")
+  aliases        String[]     @default([])
+  source         VendorSource @map("source")
+  lastMatchedAt  DateTime?    @map("last_matched_at")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  corporation  Corporation      @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  transactions    TransactionRaw[]
+  apPaymentEvents      ApPaymentEvent[]
+  arCollectionEvents   ArCollectionEvent[]
+  employee             Employee?
+
+  @@unique([corporationId, businessNumber])
+  @@index([corporationId, tradeName])
+  @@map("vendors")
+}
+
+// ─── Phase B: 월별 장부 readiness ───────────────────────────────────────────
+
+model CorporationMonthClosing {
+  id              String                      @id @default(cuid())
+  corporationId   String                      @map("corporation_id")
+  year            Int
+  month           Int
+  monthKey        String                      @map("month_key")
+  readinessStatus MonthClosingReadinessStatus @map("readiness_status")
+  blockedReasons  Json?                       @map("blocked_reasons")
+  summarySnapshot Json?                       @map("summary_snapshot")
+  evaluatedAt            DateTime?                  @map("evaluated_at")
+  closedAt               DateTime?                  @map("closed_at")
+  reconciliationStatus   MonthReconciliationStatus? @map("reconciliation_status")
+  reconciliationSnapshot Json?                      @map("reconciliation_snapshot")
+  createdAt              DateTime                   @default(now()) @map("created_at")
+  updatedAt              DateTime                   @updatedAt @map("updated_at")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@unique([corporationId, year, month])
+  @@index([corporationId, monthKey])
+  @@map("corporation_month_closings")
+}
+
+model ClosingAudit {
+  id                      String                       @id @default(cuid())
+  corporationId           String                       @map("corporation_id")
+  year                    Int
+  month                   Int
+  monthKey                String                       @map("month_key")
+  readinessStatus         MonthClosingReadinessStatus? @map("readiness_status")
+  previousReadinessStatus MonthClosingReadinessStatus? @map("previous_readiness_status")
+  triggeredRule           String                       @map("triggered_rule")
+  triggeredEntityType     String?                      @map("triggered_entity_type")
+  triggeredEntityId       String?                      @map("triggered_entity_id")
+  detectedAt              DateTime                     @default(now()) @map("detected_at")
+  resolvedAt              DateTime?                    @map("resolved_at")
+  resolverUserId          String?                      @map("resolver_user_id")
+  description             String?
+  metadata                Json?
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@index([corporationId, monthKey])
+  @@index([corporationId, detectedAt])
+  @@map("closing_audits")
+}
+
+// ─── Transaction Review (Phase 2.2) ─────────────────────────────────────────
+
+model TransactionMemo {
+  id            String   @id @default(cuid())
+  transactionId String   @map("transaction_id")
+  corporationId String   @map("corporation_id")
+  body          String
+  createdByUserId String @map("created_by_user_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  transaction TransactionRaw @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  corporation Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  createdBy   User           @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@map("transaction_memos")
+}
+
+model TransactionAttachment {
+  id               String                    @id @default(cuid())
+  transactionId    String                    @map("transaction_id")
+  corporationId    String                    @map("corporation_id")
+  storagePath      String                    @map("storage_path")
+  originalFileName String                    @map("original_file_name")
+  mimeType         String                    @map("mime_type")
+  fileSize         Int                       @map("file_size")
+  attachmentType   TransactionAttachmentType @default(OTHER) @map("attachment_type")
+  metadata         Json?                     @map("metadata")
+  uploadedByUserId String                    @map("uploaded_by_user_id")
+  createdAt        DateTime                  @default(now()) @map("created_at")
+
+  transaction TransactionRaw @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  corporation Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  uploadedBy   User          @relation("AttachmentUploader", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@map("transaction_attachments")
+}
+
+model TransactionReviewEditLog {
+  id            String   @id @default(cuid())
+  transactionId String   @map("transaction_id")
+  corporationId String   @map("corporation_id")
+  actorUserId   String   @map("actor_user_id")
+  field         String
+  previousValue Json?    @map("previous_value")
+  newValue      Json?    @map("new_value")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  transaction TransactionRaw @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  corporation Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  actor       User           @relation("ReviewEditActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@index([corporationId])
+  @@map("transaction_review_edit_logs")
+}
+
+model CorporateMetaProfile {
+  id                        String   @id @default(cuid())
+  corporationId             String   @unique @map("corporation_id")
+  corporateRegistrationNumber String? @map("corporate_registration_number")
+  corporationType           String?  @map("corporation_type")
+  mainIndustryCode          String?  @map("main_industry_code")
+  businessType              String?  @map("business_type")
+  businessItem              String?  @map("business_item")
+  fiscalYearStart           DateTime? @map("fiscal_year_start") @db.Date
+  fiscalYearEnd             DateTime? @map("fiscal_year_end") @db.Date
+  reconciliationStrictMode  Boolean   @default(false) @map("reconciliation_strict_mode")
+  localTaxSigungu           String?   @map("local_tax_sigungu")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@map("corporate_meta_profiles")
+}
+
+model CorporationMember {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  corporationId String   @map("corporation_id")
+  role          UserRole @default(STAFF)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, corporationId])
+  @@index([corporationId])
+  @@map("corporation_members")
+}
+
+// ─── Employee ─────────────────────────────────────────────────────────────
+
+model Employee {
+  id                     String    @id @default(cuid())
+  corporationId          String    @map("corporation_id")
+  name                   String
+  residentType           String    @default("LOCAL") @map("resident_type")
+  isRepresentative       Boolean   @default(false) @map("is_representative")
+  baseSalary             Int?      @map("base_salary")
+  defaultNonTaxableMeal  Int       @default(0) @map("default_non_taxable_meal")
+  dependentFamilyCount   Int       @default(1) @map("dependent_family_count")
+  childrenUnder20Count   Int       @default(0) @map("children_under_20_count")
+  insuranceApplied       Boolean           @default(false) @map("insurance_applied")
+  insuranceEnrolled      InsuranceEnrolled @default(NONE) @map("insurance_enrolled")
+  setupSavedAt           DateTime? @map("setup_saved_at")
+  vendorId               String?   @unique @map("vendor_id")
+  isActive               Boolean   @default(true) @map("is_active")
+  hiredAt                DateTime? @map("hired_at") @db.Date
+  terminatedAt           DateTime? @map("terminated_at") @db.Date
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  corporation            Corporation              @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  vendor                 Vendor?                  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  monthlyPayrollSnapshots MonthlyPayrollSnapshot[]
+
+  @@index([corporationId])
+  @@index([corporationId, isRepresentative])
+  @@map("employees")
+}
+
+// ─── Payroll / Withholding (docs/23) ───────────────────────────────────────
+
+model MonthlyPayrollSnapshot {
+  id                String               @id @default(cuid())
+  corporationId     String               @map("corporation_id")
+  employeeId        String               @map("employee_id")
+  year              Int
+  month             Int
+  monthKey          String               @map("month_key")
+  grossSalary       Int                  @map("gross_salary")
+  nonTaxableAmount  Int                  @default(0) @map("non_taxable_amount")
+  taxableSalary     Int                  @map("taxable_salary")
+  withholdingTax    Int                  @map("withholding_tax")
+  localTax          Int                  @map("local_tax")
+  isTaxOverridden   Boolean              @default(false) @map("is_tax_overridden")
+  taxTableVersion   String               @map("tax_table_version")
+  insuranceBaseSalary          Int     @default(0) @map("insurance_base_salary")
+  nationalPensionEmployee      Int     @default(0) @map("national_pension_employee")
+  healthInsuranceEmployee      Int     @default(0) @map("health_insurance_employee")
+  longTermCareEmployee         Int     @default(0) @map("long_term_care_employee")
+  employmentInsuranceEmployee  Int     @default(0) @map("employment_insurance_employee")
+  insuranceEmployeeTotal       Int     @default(0) @map("insurance_employee_total")
+  nationalPensionEmployer      Int     @default(0) @map("national_pension_employer")
+  healthInsuranceEmployer      Int     @default(0) @map("health_insurance_employer")
+  longTermCareEmployer         Int     @default(0) @map("long_term_care_employer")
+  employmentInsuranceEmployer  Int     @default(0) @map("employment_insurance_employer")
+  workersCompEmployer          Int     @default(0) @map("workers_comp_employer")
+  insuranceEmployerTotal       Int     @default(0) @map("insurance_employer_total")
+  netPay                       Int     @default(0) @map("net_pay")
+  insuranceRateVersion         String  @default("") @map("insurance_rate_version")
+  isInsuranceOverridden        Boolean @default(false) @map("is_insurance_overridden")
+  paymentStatus     PayrollPaymentStatus @map("payment_status")
+  paymentDate       DateTime?            @map("payment_date") @db.Date
+  confirmed         Boolean              @default(false)
+  confirmedAt       DateTime?            @map("confirmed_at")
+  confirmedByUserId String?              @map("confirmed_by_user_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([corporationId, employeeId, year, month])
+  @@index([corporationId, year, month])
+  @@map("monthly_payroll_snapshots")
+}
+
+model WithholdingTaxFiling {
+  id                String                     @id @default(cuid())
+  corporationId     String                     @map("corporation_id")
+  year              Int
+  month             Int
+  monthKey          String                     @map("month_key")
+  employeeCount     Int                        @map("employee_count")
+  totalGross        Int                        @map("total_gross")
+  totalNonTaxable   Int                        @map("total_non_taxable")
+  totalTaxable      Int                        @map("total_taxable")
+  withholdingTax    Int                        @map("withholding_tax")
+  localTax          Int                        @map("local_tax")
+  totalPayment      Int                        @map("total_payment")
+  taxTableVersion   String                     @map("tax_table_version")
+  hometaxBreakdown  Json?                      @map("hometax_breakdown")
+  status            WithholdingTaxFilingStatus @default(DRAFT)
+  confirmedAt       DateTime?                  @map("confirmed_at")
+  filedAt           DateTime?                  @map("filed_at")
+  filedByUserId     String?                    @map("filed_by_user_id")
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  updatedAt         DateTime                   @updatedAt @map("updated_at")
+
+  corporation       Corporation        @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  payrollExpenseRun PayrollExpenseRun?
+
+  @@unique([corporationId, year, month])
+  @@index([corporationId, monthKey])
+  @@map("withholding_tax_filings")
+}
+
+model PayrollExpenseRun {
+  id                     String                  @id @default(cuid())
+  corporationId          String                  @map("corporation_id")
+  year                   Int
+  month                  Int
+  monthKey               String                  @map("month_key")
+  withholdingTaxFilingId String                  @unique @map("withholding_tax_filing_id")
+  status                 PayrollExpenseRunStatus @default(DRAFT)
+  confirmedAt            DateTime?               @map("confirmed_at")
+  confirmedByUserId      String?                 @map("confirmed_by_user_id")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+
+  corporation          Corporation          @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  withholdingTaxFiling WithholdingTaxFiling @relation(fields: [withholdingTaxFilingId], references: [id], onDelete: Cascade)
+  journalEntries       JournalEntry[]
+
+  @@unique([corporationId, year, month])
+  @@index([corporationId, monthKey])
+  @@map("payroll_expense_runs")
+}
+
+// ─── Transaction ──────────────────────────────────────────────────────────
+
+model TransactionRaw {
+  id                    String                @id @default(cuid())
+  corporationId         String                @map("corporation_id")
+  transactionDate       DateTime              @map("transaction_date") @db.Date
+  merchantName          String                @map("merchant_name")
+  amount                Decimal               @db.Decimal(18, 2)
+  vatAmount             Decimal?              @map("vat_amount") @db.Decimal(18, 2)
+  sourceType            TransactionSourceType @map("source_type")
+  sourceFileId          String?               @map("source_file_id")
+  status                TransactionStatus     @default(RAW)
+  suggestedAccountTitle String?               @map("suggested_account_title")
+  suggestedSubAccountTitle String?            @map("suggested_sub_account_title")
+  suggestedVatStatus    VatStatus?            @map("suggested_vat_status")
+  accountTitle          String?               @map("account_title")
+  subAccountTitle       String?               @map("sub_account_title")
+  vatStatus             VatStatus?            @map("vat_status")
+  processingKind        TransactionProcessingKind @default(EXPENSE_OCCURRENCE) @map("processing_kind")
+  vendorId              String?                   @map("vendor_id")
+  rawPayload            Json?                 @map("raw_payload")
+  uploadedAt            DateTime              @default(now()) @map("uploaded_at")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+
+  sourceFile            UploadedFile?         @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+  corporation           Corporation                @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  vendor                Vendor?                    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  journalEntry          JournalEntry?
+  paymentEventAsBank    PaymentEvent?         @relation("BankSettlementTransaction")
+  apPaymentEventAsBank  ApPaymentEvent?       @relation("ApBankSettlementTransaction")
+  arCollectionEventAsBank ArCollectionEvent?  @relation("ArBankSettlementTransaction")
+  reviewQuestions       TransactionReviewQuestion[]
+  classificationAudits  ClassificationAudit[]
+  memos                 TransactionMemo[]
+  attachments           TransactionAttachment[]
+  reviewEditLogs        TransactionReviewEditLog[]
+  paymentAllocations    PaymentAllocation[]
+
+  @@index([corporationId, status])
+  @@index([corporationId, processingKind])
+  @@index([corporationId, transactionDate])
+  @@index([corporationId, vendorId])
+  @@index([sourceFileId])
+  @@map("transaction_raw")
+}
+
+// ─── Upload / Parser (Phase 2) ────────────────────────────────────────────
+
+model UploadedFile {
+  id               String                @id @default(cuid())
+  corporationId    String                @map("corporation_id")
+  uploadedByUserId String                @map("uploaded_by_user_id")
+  sourceType       TransactionSourceType @map("source_type")
+  uploadType       UploadType            @map("upload_type")
+  storagePath      String                @map("storage_path")
+  originalFileName String                @map("original_file_name")
+  mimeType         String                @map("mime_type")
+  fileSize         Int                   @map("file_size")
+  periodKey        String?               @map("period_key")
+  rowCount         Int?                  @map("row_count")
+  totalAmount      Decimal?              @map("total_amount") @db.Decimal(18, 2)
+  uploadStatus         UploadStatus           @default(UPLOADED) @map("upload_status")
+  duplicateResolution  DuplicateResolution? @map("duplicate_resolution")
+  duplicateResolvedAt  DateTime?              @map("duplicate_resolved_at")
+  replacedByUploadId   String?                @map("replaced_by_upload_id")
+  forceSkipDuplicate   Boolean                @default(false) @map("force_skip_duplicate")
+  corporationBankAccountId String?              @map("corporation_bank_account_id")
+  corporationPaymentCardId String?              @map("corporation_payment_card_id")
+  taxInvoiceDirection    TaxInvoiceDirection?   @map("tax_invoice_direction")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+
+  corporation            Corporation              @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  corporationBankAccount CorporationBankAccount?  @relation(fields: [corporationBankAccountId], references: [id], onDelete: SetNull)
+  corporationPaymentCard CorporationPaymentCard?  @relation(fields: [corporationPaymentCardId], references: [id], onDelete: SetNull)
+  replacedByUpload  UploadedFile?   @relation("UploadReplacement", fields: [replacedByUploadId], references: [id], onDelete: SetNull)
+  replacesUploads   UploadedFile[]  @relation("UploadReplacement")
+  uploadedBy      User                   @relation(fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  parserJobs      ParserJob[]
+  transactions    TransactionRaw[]
+  duplicateOfJobs ParserJob[]            @relation("DuplicateUpload")
+  filingSummary   FilingValidationSummary?
+
+  @@index([corporationId, sourceType, periodKey, rowCount, totalAmount])
+  @@map("uploaded_files")
+}
+
+model CorporationBankAccount {
+  id             String   @id @default(cuid())
+  corporationId  String   @map("corporation_id")
+  bankName       String   @map("bank_name")
+  accountLast4   String   @map("account_last4")
+  displayName    String?  @map("display_name")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  corporation  Corporation            @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  cards        CorporationPaymentCard[]
+  uploadedFiles UploadedFile[]
+
+  @@index([corporationId, isActive])
+  @@unique([corporationId, bankName, accountLast4])
+  @@map("corporation_bank_accounts")
+}
+
+model CorporationPaymentCard {
+  id                   String              @id @default(cuid())
+  corporationId        String              @map("corporation_id")
+  cardType             CorporationCardType @map("card_type")
+  issuerName           String              @map("issuer_name")
+  issuerKey            String              @map("issuer_key")
+  cardNumberLast4      String              @map("card_number_last4")
+  linkedBankAccountId  String?             @map("linked_bank_account_id")
+  paymentDayOfMonth    Int?                @map("payment_day_of_month")
+  billingCycleKind     BillingCycleKind    @default(CALENDAR_MONTH) @map("billing_cycle_kind")
+  billingCycleStartDay Int?                @map("billing_cycle_start_day")
+  payableSubAccountTitle String?           @map("payable_sub_account_title")
+  paymentDaySource     CardSettingSource?  @map("payment_day_source")
+  billingCycleSource   CardSettingSource?  @map("billing_cycle_source")
+  isActive             Boolean             @default(true) @map("is_active")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  corporation       Corporation             @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  linkedBankAccount CorporationBankAccount? @relation(fields: [linkedBankAccountId], references: [id], onDelete: SetNull)
+  uploadedFiles     UploadedFile[]
+  paymentEvents     PaymentEvent[]
+  paymentAllocations PaymentAllocation[]
+
+  @@index([corporationId, cardType, isActive])
+  @@index([corporationId, issuerKey])
+  @@unique([corporationId, issuerKey, cardNumberLast4])
+  @@map("corporation_payment_cards")
+}
+
+model ParserJob {
+  id                  String          @id @default(cuid())
+  uploadedFileId      String          @map("uploaded_file_id")
+  corporationId       String          @map("corporation_id")
+  status              ParserJobStatus @default(PENDING)
+  parsedRows          Int             @default(0) @map("parsed_rows")
+  failedRows          Int             @default(0) @map("failed_rows")
+  errorDetails        Json?           @map("error_details")
+  parserAudit         Json?           @map("parser_audit")
+  duplicateOfUploadId String?         @map("duplicate_of_upload_id")
+  attemptNumber       Int             @default(1) @map("attempt_number")
+  previousAttempts    Json?           @map("previous_attempts")
+  retryRequestedAt    DateTime?       @map("retry_requested_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  completedAt         DateTime?       @map("completed_at")
+
+  uploadedFile      UploadedFile       @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
+  corporation       Corporation        @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  duplicateOfUpload UploadedFile?      @relation("DuplicateUpload", fields: [duplicateOfUploadId], references: [id], onDelete: SetNull)
+  failedRowRecords  ParserFailedRow[]
+
+  @@index([corporationId])
+  @@index([uploadedFileId])
+  @@map("parser_jobs")
+}
+
+model ParserFailedRow {
+  id            String   @id @default(cuid())
+  parserJobId   String   @map("parser_job_id")
+  corporationId String   @map("corporation_id")
+  rowNumber     Int      @map("row_number")
+  rawPayload    Json?    @map("raw_payload")
+  errorCode     String   @map("error_code")
+  errorMessage  String   @map("error_message")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  parserJob   ParserJob   @relation(fields: [parserJobId], references: [id], onDelete: Cascade)
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@index([parserJobId])
+  @@map("parser_failed_rows")
+}
+
+model FilingValidationSummary {
+  id             String                @id @default(cuid())
+  corporationId  String                @map("corporation_id")
+  uploadedFileId String                @unique @map("uploaded_file_id")
+  sourceType     TransactionSourceType @map("source_type")
+  summaryPayload Json                  @map("summary_payload")
+  createdAt      DateTime              @default(now()) @map("created_at")
+
+  corporation  Corporation  @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  uploadedFile UploadedFile @relation(fields: [uploadedFileId], references: [id], onDelete: Cascade)
+
+  @@index([corporationId])
+  @@map("filing_validation_summaries")
+}
+
+model TransactionReviewQuestion {
+  id             String               @id @default(cuid())
+  transactionId  String               @map("transaction_id")
+  corporationId  String               @map("corporation_id")
+  questionType   GreyQuestionType     @map("question_type")
+  promptText     String               @map("prompt_text")
+  status         ReviewQuestionStatus @default(PENDING)
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  transaction TransactionRaw          @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  answer      TransactionReviewAnswer?
+
+  @@index([transactionId])
+  @@map("transaction_review_questions")
+}
+
+model TransactionReviewAnswer {
+  id         String            @id @default(cuid())
+  questionId String            @unique @map("question_id")
+  answerValue ReviewAnswerValue @map("answer_value")
+  actorUserId String?          @map("actor_user_id")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  question TransactionReviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("transaction_review_answers")
+}
+
+model ClassificationAudit {
+  id                       String                   @id @default(cuid())
+  transactionId            String                   @map("transaction_id")
+  corporationId            String                   @map("corporation_id")
+  matchedRuleId            String                   @map("matched_rule_id")
+  ruleType                 ClassificationRuleType   @map("rule_type")
+  merchantName             String                   @map("merchant_name")
+  normalizedMerchantName   String?                  @map("normalized_merchant_name")
+  sourceType               TransactionSourceType    @map("source_type")
+  suggestedAccountTitle    String?                  @map("suggested_account_title")
+  suggestedSubAccountTitle String?                  @map("suggested_sub_account_title")
+  suggestedVatStatus       VatStatus?               @map("suggested_vat_status")
+  confidence               ClassificationConfidence?  @map("confidence")
+  requiresReview           Boolean?                 @map("requires_review")
+  matchedKeywords          Json?                    @map("matched_keywords")
+  reviewReason             String?                  @map("review_reason")
+  fallbackTier             FallbackTier?            @map("fallback_tier")
+  appliedRuleVersion       String?                  @map("applied_rule_version")
+  generatedReviewQuestionId String?                 @map("generated_review_question_id")
+  actorUserId              String?                  @map("actor_user_id")
+  createdAt                DateTime                 @default(now()) @map("created_at")
+
+  transaction TransactionRaw @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  corporation Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@index([corporationId])
+  @@map("classification_audits")
+}
+
+// ─── Journal (복식부기 중심) ──────────────────────────────────────────────
+
+model JournalEntry {
+  id              String             @id @default(cuid())
+  corporationId   String             @map("corporation_id")
+  transactionId   String?            @unique @map("transaction_id")
+  paymentEventId    String?            @unique @map("payment_event_id")
+  apPaymentEventId      String?            @unique @map("ap_payment_event_id")
+  arCollectionEventId   String?            @unique @map("ar_collection_event_id")
+  payrollExpenseRunId   String?            @map("payroll_expense_run_id")
+  payrollJournalSlot    PayrollJournalSlot? @map("payroll_journal_slot")
+  entryKind         JournalEntryKind   @default(OCCURRENCE) @map("entry_kind")
+  entryDate       DateTime           @map("entry_date") @db.Date
+  accountTitle    String             @map("account_title")
+  vatStatus       VatStatus?         @map("vat_status")
+  status          JournalEntryStatus @default(DRAFT)
+  confirmedAt     DateTime?          @map("confirmed_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  corporation  Corporation        @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  transaction  TransactionRaw?    @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  paymentEvent   PaymentEvent?    @relation(fields: [paymentEventId], references: [id], onDelete: Cascade)
+  apPaymentEvent      ApPaymentEvent?      @relation(fields: [apPaymentEventId], references: [id], onDelete: Cascade)
+  arCollectionEvent   ArCollectionEvent?   @relation(fields: [arCollectionEventId], references: [id], onDelete: Cascade)
+  payrollExpenseRun   PayrollExpenseRun?   @relation(fields: [payrollExpenseRunId], references: [id], onDelete: Cascade)
+  lines          JournalEntryLine[]
+
+  @@unique([payrollExpenseRunId, payrollJournalSlot])
+  @@index([corporationId])
+  @@index([corporationId, entryKind])
+  @@map("journal_entries")
+}
+
+// ─── Phase D-2: AP 지급 Reconciliation ─────────────────────────────────────
+
+model ApPaymentEvent {
+  id                String               @id @default(cuid())
+  corporationId     String               @map("corporation_id")
+  vendorId          String               @map("vendor_id")
+  bankTransactionId String               @unique @map("bank_transaction_id")
+  status            ApPaymentEventStatus @default(CANDIDATE)
+  settlementKind    ApSettlementKind       @map("settlement_kind")
+  paymentDate       DateTime             @map("payment_date") @db.Date
+  amount            Decimal              @db.Decimal(18, 2)
+  subAccountTitle   String?              @map("sub_account_title")
+  debitAccountTitle String               @default("미지급금") @map("debit_account_title")
+  confirmedAt       DateTime?            @map("confirmed_at")
+  confirmedByUserId String?              @map("confirmed_by_user_id")
+  postedAt          DateTime?            @map("posted_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  corporation     Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  vendor          Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  bankTransaction TransactionRaw @relation("ApBankSettlementTransaction", fields: [bankTransactionId], references: [id], onDelete: Cascade)
+  journalEntry    JournalEntry?
+
+  @@index([corporationId, paymentDate])
+  @@index([corporationId, status])
+  @@index([vendorId])
+  @@map("ap_payment_events")
+}
+
+// ─── Phase E: 매출·입금 Reconciliation ─────────────────────────────────────
+
+model ArCollectionEvent {
+  id                String                  @id @default(cuid())
+  corporationId     String                  @map("corporation_id")
+  vendorId          String                  @map("vendor_id")
+  bankTransactionId String                  @unique @map("bank_transaction_id")
+  status            ArCollectionEventStatus @default(CANDIDATE)
+  settlementKind    ArSettlementKind        @map("settlement_kind")
+  paymentDate       DateTime                @map("payment_date") @db.Date
+  amount            Decimal                 @db.Decimal(18, 2)
+  subAccountTitle   String?                 @map("sub_account_title")
+  confirmedAt       DateTime?               @map("confirmed_at")
+  confirmedByUserId String?                 @map("confirmed_by_user_id")
+  postedAt          DateTime?               @map("posted_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  corporation     Corporation    @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  vendor          Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  bankTransaction TransactionRaw @relation("ArBankSettlementTransaction", fields: [bankTransactionId], references: [id], onDelete: Cascade)
+  journalEntry    JournalEntry?
+
+  @@index([corporationId, paymentDate])
+  @@index([corporationId, status])
+  @@index([vendorId])
+  @@map("ar_collection_events")
+}
+
+// ─── Phase C: 카드값 납부 Reconciliation ───────────────────────────────────
+
+model PaymentEvent {
+  id                String             @id @default(cuid())
+  corporationId     String             @map("corporation_id")
+  kind              PaymentEventKind
+  status            PaymentEventStatus @default(CANDIDATE)
+  bankTransactionId String             @unique @map("bank_transaction_id")
+  paymentDate       DateTime           @map("payment_date") @db.Date
+  amount            Decimal            @db.Decimal(18, 2)
+  cardIssuerKey         String?               @map("card_issuer_key")
+  paymentCardId         String?               @map("payment_card_id")
+  subAccountTitle       String?               @map("sub_account_title")
+  suggestionSnapshot    Json?                 @map("suggestion_snapshot")
+  suggestionConfidence  SuggestionConfidence? @map("suggestion_confidence")
+  memo                  String?
+  confirmedAt       DateTime?          @map("confirmed_at")
+  confirmedByUserId String?            @map("confirmed_by_user_id")
+  postedAt          DateTime?          @map("posted_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  corporation     Corporation          @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  bankTransaction TransactionRaw       @relation("BankSettlementTransaction", fields: [bankTransactionId], references: [id], onDelete: Cascade)
+  paymentCard     CorporationPaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+  journalEntry    JournalEntry?
+  allocations     PaymentAllocation[]
+
+  @@index([corporationId, paymentDate])
+  @@index([corporationId, status])
+  @@index([paymentCardId])
+  @@map("payment_events")
+}
+
+model PaymentAllocation {
+  id                String                    @id @default(cuid())
+  paymentEventId    String                    @map("payment_event_id")
+  corporationId     String                    @map("corporation_id")
+  attributionType   AllocationAttributionType @map("attribution_type")
+  amount            Decimal                   @db.Decimal(18, 2)
+  year              Int?
+  month             Int?
+  transactionId     String?                   @map("transaction_id")
+  paymentCardId     String?                   @map("payment_card_id")
+  billingPeriodKey  String?                   @map("billing_period_key")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+  updatedAt         DateTime                  @updatedAt @map("updated_at")
+
+  paymentEvent PaymentEvent    @relation(fields: [paymentEventId], references: [id], onDelete: Cascade)
+  corporation  Corporation     @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  transaction  TransactionRaw?   @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  paymentCard  CorporationPaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+
+  @@index([paymentEventId])
+  @@index([corporationId, year, month])
+  @@index([paymentCardId])
+  @@map("payment_allocations")
+}
+
+model JournalEntryLine {
+  id               String          @id @default(cuid())
+  journalEntryId   String          @map("journal_entry_id")
+  lineOrder        Int             @map("line_order")
+  accountTitle     String          @map("account_title")
+  subAccountTitle  String?         @map("sub_account_title")
+  side             JournalLineSide
+  amount           Decimal         @db.Decimal(18, 2)
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+
+  @@index([journalEntryId])
+  @@map("journal_entry_lines")
+}
+
+// ─── Audit: 상태 전이 단일 진입점 로그 ───────────────────────────────────
+
+model StateTransitionLog {
+  id            String            @id @default(cuid())
+  corporationId String            @map("corporation_id")
+  entityType    StateEntityType   @map("entity_type")
+  entityId      String            @map("entity_id")
+  fromStatus    String            @map("from_status")
+  toStatus      String            @map("to_status")
+  actorUserId   String?           @map("actor_user_id")
+  reason        String?
+  metadata      Json?
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  actor       User?       @relation("StateTransitionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([corporationId])
+  @@map("state_transition_logs")
+}

@@ -1,0 +1,4 @@
+-- 매출 세금계산서 전용 검토 질문
+ALTER TYPE "GreyQuestionType" ADD VALUE 'AR_SALES_SCOPE';
+ALTER TYPE "ReviewAnswerValue" ADD VALUE 'AR_DIRECT_OPERATING_SALES';
+ALTER TYPE "ReviewAnswerValue" ADD VALUE 'AR_OTHER_NON_CLOSING';

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*
+!.env.example
+apps/mobile/.env
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+coverage/
+.idea/
+.vscode/
+.expo/
+.tmp-*/
+tmp/

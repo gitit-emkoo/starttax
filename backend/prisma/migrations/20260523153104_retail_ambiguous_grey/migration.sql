@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "GreyQuestionType" ADD VALUE 'RETAIL_AMBIGUOUS';
