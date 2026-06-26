@@ -1,0 +1,123 @@
+{
+  "id": "KWCC-2024-H1-FINAL",
+  "description": "케이더블유씨씨(주) 2024년 제1기 확정 — 세무사 실자료 대조 (docs/30 §14)",
+  "kind": "FINAL_H1",
+  "taxYear": 2024,
+  "periodStart": "2024-01-01",
+  "periodEnd": "2024-06-30",
+  "provisionalFilingPaidTax": 0,
+  "provisionalAssessmentTax": 871000,
+  "source": {
+    "corporation": "케이더블유씨씨(주)",
+    "businessNumber": "8498102606"
+  },
+  "sourceDocuments": {
+    "salesTaxInvoiceSummary": {
+      "supplierCount": 1,
+      "invoiceCount": 8,
+      "supply": 10230000,
+      "vat": 1023000
+    },
+    "purchaseTaxInvoiceSummary": {
+      "supplierCount": 12,
+      "invoiceCount": 36,
+      "supply": 9224975,
+      "vat": 922510
+    },
+    "purchaseGeneralBucket10": {
+      "supply": 5524975,
+      "vat": 552510
+    },
+    "excludedSelfPurchase": {
+      "note": "매입 목록 엑셀에 있으나 합계표·신고서 미포함 — 공급자=법인(자기거래)"
+    },
+    "purchaseFixedAssetBucket11": {
+      "supply": 3700000,
+      "vat": 370000,
+      "supplier": "주식회사 프리모아"
+    },
+    "cardReceiptStatement": {
+      "invoiceCount": 106,
+      "supply": 1120353,
+      "vat": 111987,
+      "note": "수령명세서 합계 — AP+카드 D1 중복분은 (15)에서 제외"
+    },
+    "onlineSalesOtherBucket4": {
+      "supply": 3486257,
+      "vat": 348623,
+      "total": 3834880,
+      "note": "SSF·무신사 온라인 건별 합계 — 앱 MVP ㉮=(1)만, (4)는 홈택스 확인"
+    },
+    "initialFiling": {
+      "outputVatTotalForm21": 1371623,
+      "inputVatDeductible": 1034497,
+      "primaryNetVat": 337126,
+      "finalPayableVat": -533874
+    },
+    "amendedFiling": {
+      "purchaseGeneralBucket10": {
+        "supply": 5239975,
+        "vat": 524010
+      },
+      "inputVatDeductible": 1005997,
+      "primaryNetVat": 365626,
+      "penaltyVat": 3250
+    }
+  },
+  "rows": [
+    {
+      "id": "kwcc-ar-summary",
+      "transactionDate": "2024-03-15",
+      "amount": 11253000,
+      "vatAmount": 1023000,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AR_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    },
+    {
+      "id": "kwcc-ap-general",
+      "transactionDate": "2024-04-01",
+      "amount": 6077475,
+      "vatAmount": 552510,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AP_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    },
+    {
+      "id": "kwcc-ap-fixed-as-general",
+      "transactionDate": "2024-01-12",
+      "amount": 4070000,
+      "vatAmount": 370000,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AP_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE",
+      "accountTitle": "비품"
+    },
+    {
+      "id": "kwcc-card-receipt",
+      "transactionDate": "2024-05-15",
+      "amount": 1232340,
+      "vatAmount": 111987,
+      "sourceType": "CARD_CSV",
+      "processingKind": "EXPENSE_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    }
+  ],
+  "expectedFromPdf": {
+    "salesTaxInvoiceVat": 1023000,
+    "purchaseInvoiceVat": 552510,
+    "purchaseFixedAssetVat": 370000,
+    "purchaseCardVat": 111987,
+    "nonDeductibleVat": 0,
+    "outputVatTotal": 1023000,
+    "inputVatDeductible": 1034497,
+    "primaryNetVat": -11497,
+    "finalPayableVat": -882497
+  },
+  "expectedFromPdfFilingForm": {
+    "outputVatTotalForm21": 1371623,
+    "primaryNetVat": 337126,
+    "finalPayableVat": -533874,
+    "note": "별지 ㉮는 (1)+(4) 등 전체 — 앱 MVP outputVatTotal은 (1)만"
+  }
+}

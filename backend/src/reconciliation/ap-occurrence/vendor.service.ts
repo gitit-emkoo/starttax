@@ -11,6 +11,8 @@ export function vendorSourceFromTransactionSource(
   switch (sourceType) {
     case TransactionSourceType.HOMETAX_EXCEL:
       return VendorSource.HOMETAX_EXCEL;
+    case TransactionSourceType.CASH_RECEIPT:
+      return VendorSource.HOMETAX_EXCEL;
     case TransactionSourceType.TAX_INVOICE:
       return VendorSource.TAX_INVOICE;
     default:

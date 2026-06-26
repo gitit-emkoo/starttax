@@ -1,0 +1,40 @@
+{
+  "id": "T-VAT08",
+  "description": "종이계산서 매입·매출 1건씩 — 스모크 시나리오 1 대응 (docs/31 §7)",
+  "kind": "FINAL_H1",
+  "taxYear": 2026,
+  "periodStart": "2026-01-01",
+  "periodEnd": "2026-06-30",
+  "provisionalFilingPaidTax": 0,
+  "provisionalAssessmentTax": 0,
+  "rows": [
+    {
+      "id": "paper-purchase",
+      "transactionDate": "2026-03-29",
+      "amount": 110000,
+      "vatAmount": 10000,
+      "sourceType": "PAPER_TAX_INVOICE",
+      "processingKind": "AP_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    },
+    {
+      "id": "paper-sales",
+      "transactionDate": "2026-04-28",
+      "amount": 110000,
+      "vatAmount": 10000,
+      "sourceType": "PAPER_TAX_INVOICE",
+      "processingKind": "AR_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    }
+  ],
+  "expectedFromPdf": {
+    "salesTaxInvoiceVat": 10000,
+    "purchaseInvoiceVat": 10000,
+    "purchaseCardVat": 0,
+    "nonDeductibleVat": 0,
+    "outputVatTotal": 10000,
+    "inputVatDeductible": 10000,
+    "primaryNetVat": 0,
+    "finalPayableVat": 0
+  }
+}

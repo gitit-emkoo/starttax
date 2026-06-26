@@ -9,6 +9,8 @@
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\"",
     "test": "jest",
+    "test:vat": "node scripts/verify-vat-reconciliation.mjs",
+    "reset:vat-smoke": "node scripts/reset-vat-filing-for-smoke.mjs",
     "test:watch": "jest --watch",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

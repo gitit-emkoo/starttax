@@ -80,4 +80,15 @@ export const queryKeys = {
     ['payroll', 'issued-ledgers', year, month] as const,
   withholdingTax: (year: number, month: number) =>
     ['withholding-tax', year, month] as const,
+  vatFilingCurrent: () => ['vat', 'filings', 'current'] as const,
+  vatFilingSummary: (filingId: string) =>
+    ['vat', 'filings', filingId, 'summary'] as const,
+  paymentStatementCurrent: () =>
+    ['payment-statements', 'current'] as const,
+  paymentStatementPaymentMonth: (year: number, month: number) =>
+    ['payment-statements', 'payment-month', year, month] as const,
+  employedIncomePaymentStatement: (taxYear: number) =>
+    ['payment-statements', 'employed-income', taxYear] as const,
+  insuranceTotalSalary: (fiscalYear: number) =>
+    ['insurance-total-salary', fiscalYear] as const,
 };

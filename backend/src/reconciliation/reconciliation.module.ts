@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { AccountingModule } from '../accounting/accounting.module';
 import { CorporationAccessModule } from '../common/corporation/corporation-access.module';
 import { StateMachineModule } from '../common/state-machine/state-machine.module';
 import { CorporationsModule } from '../corporations/corporations.module';
@@ -14,12 +15,15 @@ import { ArSalesReviewService } from './ar-occurrence/ar-sales-review.service';
 import { VendorService } from './ap-occurrence/vendor.service';
 import { ApSettlementService } from './ap-settlement/ap-settlement.service';
 import { ArSettlementService } from './ar-settlement/ar-settlement.service';
+import { CardSalesAccountingService } from './card-sales-occurrence/card-sales-accounting.service';
+import { CardSalesOccurrenceIngestService } from './card-sales-occurrence/card-sales-occurrence-ingest.service';
 
 @Module({
   imports: [
     CorporationAccessModule,
     StateMachineModule,
     CorporationsModule,
+    AccountingModule,
     forwardRef(() => ClosingModule),
   ],
   controllers: [ReconciliationController],
@@ -34,6 +38,8 @@ import { ArSettlementService } from './ar-settlement/ar-settlement.service';
     VendorService,
     ApSettlementService,
     ArSettlementService,
+    CardSalesOccurrenceIngestService,
+    CardSalesAccountingService,
   ],
   exports: [
     ReconciliationService,
@@ -44,6 +50,8 @@ import { ArSettlementService } from './ar-settlement/ar-settlement.service';
     VendorService,
     ApSettlementService,
     ArSettlementService,
+    CardSalesOccurrenceIngestService,
+    CardSalesAccountingService,
   ],
 })
 export class ReconciliationModule {}

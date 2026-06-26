@@ -38,10 +38,14 @@ const emptySettlement = {
 
 const completeExpenseFlow = {
   card: { uploaded: true, pending: 0, confirmed: 1 },
-  taxInvoice: { uploaded: true, pending: 0, confirmed: 1 },
+  cardSales: { uploaded: false, pending: 0, confirmed: 0, waived: true },
+  taxInvoice: { uploaded: true, pending: 0, confirmed: 1, waived: false },
+  cashReceiptPurchase: { uploaded: false, pending: 0, confirmed: 0, waived: true },
   bank: { uploaded: true },
   cardAxisReady: true,
+  cardSalesAxisReady: true,
   taxAxisReady: true,
+  cashReceiptPurchaseAxisReady: true,
   bankAxisReady: true,
   payrollExpense: {
     applies: false,
@@ -55,10 +59,14 @@ const completeExpenseFlow = {
 
 const emptyExpenseFlow = {
   card: { uploaded: false, pending: 0, confirmed: 0 },
-  taxInvoice: { uploaded: false, pending: 0, confirmed: 0 },
+  cardSales: { uploaded: false, pending: 0, confirmed: 0, waived: false },
+  taxInvoice: { uploaded: false, pending: 0, confirmed: 0, waived: false },
+  cashReceiptPurchase: { uploaded: false, pending: 0, confirmed: 0, waived: false },
   bank: { uploaded: false },
   cardAxisReady: false,
+  cardSalesAxisReady: false,
   taxAxisReady: false,
+  cashReceiptPurchaseAxisReady: false,
   bankAxisReady: false,
   payrollExpense: {
     applies: false,
@@ -140,7 +148,7 @@ describe('buildLedgerReadinessReasons', () => {
       reconciliationBlocked: false,
       expenseOccurrence: emptyExpenseFlow,
     });
-    expect(reasons.some((r) => r.message.includes('카드 내역 업로드'))).toBe(
+    expect(reasons.some((r) => r.message.includes('법인카드 사용내역 업로드'))).toBe(
       true,
     );
   });

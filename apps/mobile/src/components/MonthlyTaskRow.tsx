@@ -86,6 +86,8 @@ function badgeStyle(status: TaskDisplayStatus) {
       return styles.badgeWarn;
     case 'COMPLETED':
       return styles.badgeOk;
+    case 'WAIVED':
+      return styles.badgeOk;
     case 'IN_PROGRESS':
       return styles.badgeProgress;
     case 'LOCKED':
@@ -100,6 +102,8 @@ function badgeTextStyle(status: TaskDisplayStatus) {
     case 'NEED_ACTION':
       return styles.badgeTextWarn;
     case 'COMPLETED':
+      return styles.badgeTextOk;
+    case 'WAIVED':
       return styles.badgeTextOk;
     case 'IN_PROGRESS':
       return styles.badgeTextProgress;

@@ -9,6 +9,10 @@ export type ExpenseOccurrenceAxisCounts = {
   confirmed: number;
 };
 
+export type WaivableOccurrenceCounts = ExpenseOccurrenceAxisCounts & {
+  waived: boolean;
+};
+
 export type BankOccurrenceCounts = {
   uploaded: boolean;
 };
@@ -24,21 +28,24 @@ export type PayrollExpenseGate = {
 
 export type ExpenseOccurrenceSummary = {
   card: ExpenseOccurrenceAxisCounts;
-  taxInvoice: ExpenseOccurrenceAxisCounts;
+  cardSales: WaivableOccurrenceCounts;
+  taxInvoice: WaivableOccurrenceCounts;
+  cashReceiptPurchase: WaivableOccurrenceCounts;
   bank: BankOccurrenceCounts;
   cardAxisReady: boolean;
+  cardSalesAxisReady: boolean;
   taxAxisReady: boolean;
+  cashReceiptPurchaseAxisReady: boolean;
   bankAxisReady: boolean;
   payrollExpense: PayrollExpenseGate;
   bankUploadUnlocked: boolean;
   monthExpenseFlowReady: boolean;
 };
 
-const PAYROLL_EXPENSE_READY_DEFAULT: PayrollExpenseGate = {
-  applies: false,
-  filingStatus: null,
-  expenseStatus: null,
-  expenseReady: true,
+export type MonthlyTaskWaiveFlags = {
+  cardSalesWaived?: boolean;
+  taxInvoiceWaived?: boolean;
+  cashReceiptPurchaseWaived?: boolean;
 };
 
 const CARD_SOURCES = new Set<TransactionSourceType>([
@@ -48,6 +55,14 @@ const CARD_SOURCES = new Set<TransactionSourceType>([
 const TAX_SOURCES = new Set<TransactionSourceType>([
   TransactionSourceType.TAX_INVOICE,
   TransactionSourceType.HOMETAX_EXCEL,
+]);
+
+const CARD_SALES_SOURCES = new Set<TransactionSourceType>([
+  TransactionSourceType.HOMETAX_CARD_SALES,
+]);
+
+const CASH_RECEIPT_PURCHASE_SOURCES = new Set<TransactionSourceType>([
+  TransactionSourceType.CASH_RECEIPT,
 ]);
 
 const BANK_SOURCES = new Set<TransactionSourceType>([
@@ -65,6 +80,10 @@ function emptyAxis(): ExpenseOccurrenceAxisCounts {
   return { uploaded: false, pending: 0, confirmed: 0 };
 }
 
+function emptyWaivableAxis(waived = false): WaivableOccurrenceCounts {
+  return { ...emptyAxis(), waived };
+}
+
 function emptyBankAxis(): BankOccurrenceCounts {
   return { uploaded: false };
 }
@@ -73,16 +92,52 @@ function isAxisReady(axis: ExpenseOccurrenceAxisCounts): boolean {
   return axis.uploaded && axis.pending === 0 && axis.confirmed > 0;
 }
 
+function isWaivableAxisReady(axis: WaivableOccurrenceCounts): boolean {
+  return axis.waived || isAxisReady(axis);
+}
+
+const PAYROLL_EXPENSE_READY_DEFAULT: PayrollExpenseGate = {
+  applies: false,
+  filingStatus: null,
+  expenseStatus: null,
+  expenseReady: true,
+};
+
 export function buildExpenseOccurrenceSummary(
   rows: Array<{ sourceType: TransactionSourceType; status: TransactionStatus }>,
+  waives: MonthlyTaskWaiveFlags = {},
 ): ExpenseOccurrenceSummary {
   const card = emptyAxis();
-  const taxInvoice = emptyAxis();
+  const cardSales = emptyWaivableAxis(waives.cardSalesWaived === true);
+  const taxInvoice = emptyWaivableAxis(waives.taxInvoiceWaived === true);
+  const cashReceiptPurchase = emptyWaivableAxis(
+    waives.cashReceiptPurchaseWaived === true,
+  );
   const bank = emptyBankAxis();
 
   for (const row of rows) {
     if (BANK_SOURCES.has(row.sourceType)) {
       bank.uploaded = true;
+      continue;
+    }
+
+    if (CARD_SALES_SOURCES.has(row.sourceType)) {
+      cardSales.uploaded = true;
+      if (row.status === TransactionStatus.ACCOUNTING_CONFIRMED) {
+        cardSales.confirmed += 1;
+      } else if (PENDING_STATUSES.has(row.status)) {
+        cardSales.pending += 1;
+      }
+      continue;
+    }
+
+    if (CASH_RECEIPT_PURCHASE_SOURCES.has(row.sourceType)) {
+      cashReceiptPurchase.uploaded = true;
+      if (row.status === TransactionStatus.ACCOUNTING_CONFIRMED) {
+        cashReceiptPurchase.confirmed += 1;
+      } else if (PENDING_STATUSES.has(row.status)) {
+        cashReceiptPurchase.pending += 1;
+      }
       continue;
     }
 
@@ -102,17 +157,23 @@ export function buildExpenseOccurrenceSummary(
   }
 
   const cardAxisReady = isAxisReady(card);
-  const taxAxisReady = isAxisReady(taxInvoice);
+  const cardSalesAxisReady = isWaivableAxisReady(cardSales);
+  const taxAxisReady = isWaivableAxisReady(taxInvoice);
+  const cashReceiptPurchaseAxisReady = isWaivableAxisReady(cashReceiptPurchase);
   const bankAxisReady = bank.uploaded;
   const monthExpenseFlowReady =
     cardAxisReady && taxAxisReady && bankAxisReady;
 
   return {
     card,
+    cardSales,
     taxInvoice,
+    cashReceiptPurchase,
     bank,
     cardAxisReady,
+    cardSalesAxisReady,
     taxAxisReady,
+    cashReceiptPurchaseAxisReady,
     bankAxisReady,
     payrollExpense: PAYROLL_EXPENSE_READY_DEFAULT,
     bankUploadUnlocked: cardAxisReady && taxAxisReady,

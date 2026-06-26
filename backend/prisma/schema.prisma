@@ -32,6 +32,7 @@ enum VatStatus {
 
 enum TransactionSourceType {
   HOMETAX_EXCEL
+  HOMETAX_CARD_SALES
   CARD_CSV
   BANK_CSV
   CASH_RECEIPT
@@ -45,6 +46,7 @@ enum UploadType {
   CARD_CSV
   BANK_CSV
   HOMETAX_EXCEL
+  HOMETAX_CARD_SALES
   TAX_INVOICE
   CASH_RECEIPT
   PAPER_TAX_INVOICE
@@ -95,10 +97,17 @@ enum MonthReconciliationStatus {
   BLOCKED
 }
 
+enum MonthlyTaskWaiveKey {
+  CARD_SALES_UPLOAD
+  CASH_RECEIPT_PURCHASE_UPLOAD
+  TAX_INVOICE_UPLOAD
+}
+
 enum TransactionProcessingKind {
   EXPENSE_OCCURRENCE
   AP_OCCURRENCE
   AR_OCCURRENCE
+  CARD_SALES_OCCURRENCE
   BANK_SETTLEMENT_CANDIDATE
   AP_PAYMENT_CANDIDATE
   PREPAID_CANDIDATE
@@ -133,6 +142,37 @@ enum PayrollPaymentStatus {
 enum WithholdingTaxFilingStatus {
   DRAFT
   READY
+  FILED
+}
+
+enum VatFilingKind {
+  PROVISIONAL_H1
+  FINAL_H1
+  PROVISIONAL_H2
+  FINAL_H2
+}
+
+enum VatFilingStatus {
+  NOT_STARTED
+  REVIEWING
+  READY_TO_FILE
+  FILED
+}
+
+enum PaymentStatementKind {
+  SIMPLE_BUSINESS_INCOME
+  EMPLOYED_INCOME
+}
+
+enum PaymentStatementFilingStatus {
+  NOT_STARTED
+  READY_TO_FILE
+  FILED
+}
+
+enum InsuranceTotalSalaryFilingStatus {
+  NOT_STARTED
+  READY_TO_FILE
   FILED
 }
 
@@ -357,9 +397,13 @@ model Corporation {
   transactionAttachments    TransactionAttachment[]
   transactionReviewEditLogs TransactionReviewEditLog[]
   monthClosings             CorporationMonthClosing[]
+  monthlyTaskWaives         CorporationMonthlyTaskWaive[]
   closingAudits             ClosingAudit[]
   monthlyPayrollSnapshots   MonthlyPayrollSnapshot[]
   withholdingTaxFilings     WithholdingTaxFiling[]
+  vatFilings                VatFiling[]
+  paymentStatementFilings   PaymentStatementFiling[]
+  insuranceTotalSalaryFilings InsuranceTotalSalaryFiling[]
   payrollExpenseRuns        PayrollExpenseRun[]
   paymentEvents             PaymentEvent[]
   apPaymentEvents           ApPaymentEvent[]
@@ -418,6 +462,22 @@ model CorporationMonthClosing {
   @@unique([corporationId, year, month])
   @@index([corporationId, monthKey])
   @@map("corporation_month_closings")
+}
+
+model CorporationMonthlyTaskWaive {
+  id             String              @id @default(cuid())
+  corporationId  String              @map("corporation_id")
+  year           Int
+  month          Int
+  taskKey        MonthlyTaskWaiveKey @map("task_key")
+  waivedAt       DateTime            @default(now()) @map("waived_at")
+  waivedByUserId String?             @map("waived_by_user_id")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@unique([corporationId, year, month, taskKey])
+  @@index([corporationId, year, month])
+  @@map("corporation_monthly_task_waives")
 }
 
 model ClosingAudit {
@@ -515,6 +575,10 @@ model CorporateMetaProfile {
   fiscalYearEnd             DateTime? @map("fiscal_year_end") @db.Date
   reconciliationStrictMode  Boolean   @default(false) @map("reconciliation_strict_mode")
   localTaxSigungu           String?   @map("local_tax_sigungu")
+  /// 직전 과세기간 공급가액 합계 — 예정고지 판정 (docs/30 §2-4, 1.5억 원)
+  priorPeriodTaxableSupply  BigInt?   @map("prior_period_taxable_supply")
+  /// 사업 개시일 — 신규 법인 첫 신고기간 (docs/30 §2-3)
+  businessOpenedAt          DateTime? @map("business_opened_at") @db.Date
   createdAt                 DateTime @default(now()) @map("created_at")
   updatedAt                 DateTime @updatedAt @map("updated_at")
 
@@ -644,6 +708,154 @@ model WithholdingTaxFiling {
   @@unique([corporationId, year, month])
   @@index([corporationId, monthKey])
   @@map("withholding_tax_filings")
+}
+
+// ─── VAT Filing (docs/30) ─────────────────────────────────────────────────
+
+model VatFiling {
+  id                      String          @id @default(cuid())
+  corporationId           String          @map("corporation_id")
+  kind                    VatFilingKind
+  /// 과세 연도 (FINAL_H2 1월 신고 시 전년도 7~12월이면 taxYear=전년)
+  taxYear                 Int             @map("tax_year")
+  filingKey               String          @map("filing_key")
+  periodStart             DateTime        @map("period_start") @db.Date
+  periodEnd               DateTime        @map("period_end") @db.Date
+  dueDate                 DateTime        @map("due_date") @db.Date
+  status                  VatFilingStatus @default(NOT_STARTED)
+
+  salesTaxInvoiceSupply   Decimal         @default(0) @map("sales_tax_invoice_supply") @db.Decimal(18, 0)
+  salesTaxInvoiceVat      Decimal         @default(0) @map("sales_tax_invoice_vat") @db.Decimal(18, 0)
+  outputVatTotal          Decimal         @default(0) @map("output_vat_total") @db.Decimal(18, 0)
+
+  purchaseInvoiceVat      Decimal         @default(0) @map("purchase_invoice_vat") @db.Decimal(18, 0)
+  purchaseCardVat         Decimal         @default(0) @map("purchase_card_vat") @db.Decimal(18, 0)
+  nonDeductibleVat        Decimal         @default(0) @map("non_deductible_vat") @db.Decimal(18, 0)
+  inputVatDeductible      Decimal         @default(0) @map("input_vat_deductible") @db.Decimal(18, 0)
+
+  primaryNetVat           Decimal         @default(0) @map("primary_net_vat") @db.Decimal(18, 0)
+  provisionalFilingPaidTax Decimal        @default(0) @map("provisional_filing_paid_tax") @db.Decimal(18, 0)
+  provisionalAssessmentTax Decimal        @default(0) @map("provisional_assessment_tax") @db.Decimal(18, 0)
+  otherSalesSupply         Decimal        @default(0) @map("other_sales_supply") @db.Decimal(18, 0)
+  otherSalesVat            Decimal        @default(0) @map("other_sales_vat") @db.Decimal(18, 0)
+  finalPayableVat         Decimal         @default(0) @map("final_payable_vat") @db.Decimal(18, 0)
+
+  hometaxPayload          Json?           @map("hometax_payload")
+  /// §8 교차 중복 해소 기록 (KEEP_AP_EXCLUDE_CARD | KEEP_BOTH)
+  duplicateResolutions    Json?           @map("duplicate_resolutions")
+  preparedAt              DateTime?       @map("prepared_at")
+  /// docs/03 V-03 — 종이계산서 누락 확인 완료 시각 (신고값 확인 게이트)
+  omissionCheckCompletedAt DateTime?      @map("omission_check_completed_at")
+  confirmedAt             DateTime?       @map("confirmed_at")
+  filedAt                 DateTime?       @map("filed_at")
+  filedByUserId           String?         @map("filed_by_user_id")
+  receiptNumber           String?         @map("receipt_number")
+  createdAt               DateTime        @default(now()) @map("created_at")
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+
+  corporation Corporation @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+
+  @@unique([corporationId, kind, periodStart])
+  @@unique([corporationId, filingKey])
+  @@index([corporationId, taxYear])
+  @@map("vat_filings")
+}
+
+// ─── Payment statement (docs/03 §5, docs/09 §10) ─────────────────────────
+
+model PaymentStatementFiling {
+  id              String                       @id @default(cuid())
+  corporationId   String                       @map("corporation_id")
+  kind            PaymentStatementKind
+  /// 지급 귀속 연·월
+  paymentYear     Int                          @map("payment_year")
+  paymentMonth    Int                          @map("payment_month")
+  /// 제출 연·월 (지급 다음 달)
+  filingYear      Int                          @map("filing_year")
+  filingMonth     Int                          @map("filing_month")
+  totalPayment    Decimal                      @default(0) @map("total_payment") @db.Decimal(18, 0)
+  withholdingTax  Decimal                      @default(0) @map("withholding_tax") @db.Decimal(18, 0)
+  payeeCount      Int                          @default(0) @map("payee_count")
+  status          PaymentStatementFilingStatus @default(NOT_STARTED)
+  hometaxPayload  Json?                        @map("hometax_payload")
+  preparedAt      DateTime?                    @map("prepared_at")
+  filedAt         DateTime?                    @map("filed_at")
+  filedByUserId   String?                      @map("filed_by_user_id")
+  receiptNumber   String?                      @map("receipt_number")
+  createdAt       DateTime                     @default(now()) @map("created_at")
+  updatedAt       DateTime                     @updatedAt @map("updated_at")
+
+  corporation Corporation            @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  lines       PaymentStatementLine[]
+
+  @@unique([corporationId, kind, paymentYear, paymentMonth])
+  @@index([corporationId, filingYear, filingMonth])
+  @@map("payment_statement_filings")
+}
+
+model PaymentStatementLine {
+  id                         String   @id @default(cuid())
+  filingId                   String   @map("filing_id")
+  payeeName                  String   @map("payee_name")
+  businessRegistrationNumber String?  @map("business_registration_number")
+  paymentDate                DateTime @map("payment_date") @db.Date
+  grossAmount                Decimal  @map("gross_amount") @db.Decimal(18, 0)
+  withholdingTax             Decimal  @default(0) @map("withholding_tax") @db.Decimal(18, 0)
+  sourceTransactionId        String?  @map("source_transaction_id")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  filing PaymentStatementFiling @relation(fields: [filingId], references: [id], onDelete: Cascade)
+
+  @@index([filingId])
+  @@map("payment_statement_lines")
+}
+
+// ─── Insurance total salary (docs/03 §6, docs/10 §5-10) ────────────────────
+
+model InsuranceTotalSalaryFiling {
+  id               String                           @id @default(cuid())
+  corporationId    String                           @map("corporation_id")
+  fiscalYear       Int                              @map("fiscal_year")
+  filingYear       Int                              @map("filing_year")
+  filingMonth      Int                              @map("filing_month")
+  totalSalary      Int                              @default(0) @map("total_salary")
+  dailyWorkerTotal Int                              @default(0) @map("daily_worker_total")
+  under60HourTotal Int                              @default(0) @map("under60hour_total")
+  employeeCount    Int                              @default(0) @map("employee_count")
+  status           InsuranceTotalSalaryFilingStatus @default(NOT_STARTED)
+  ediPayload       Json?                            @map("edi_payload")
+  preparedAt       DateTime?                        @map("prepared_at")
+  filedAt          DateTime?                        @map("filed_at")
+  filedByUserId    String?                          @map("filed_by_user_id")
+  receiptNumber    String?                          @map("receipt_number")
+  createdAt        DateTime                         @default(now()) @map("created_at")
+  updatedAt        DateTime                         @updatedAt @map("updated_at")
+
+  corporation Corporation                      @relation(fields: [corporationId], references: [id], onDelete: Cascade)
+  lines       InsuranceTotalSalaryEmployeeLine[]
+
+  @@unique([corporationId, fiscalYear])
+  @@index([corporationId, filingYear, filingMonth])
+  @@map("insurance_total_salary_filings")
+}
+
+model InsuranceTotalSalaryEmployeeLine {
+  id                String   @id @default(cuid())
+  filingId          String   @map("filing_id")
+  employeeId        String   @map("employee_id")
+  payeeName         String   @map("payee_name")
+  monthCount        Int      @map("month_count")
+  annualGrossSalary Int      @map("annual_gross_salary")
+  isTerminated      Boolean  @default(false) @map("is_terminated")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  filing InsuranceTotalSalaryFiling @relation(fields: [filingId], references: [id], onDelete: Cascade)
+
+  @@unique([filingId, employeeId])
+  @@index([filingId])
+  @@map("insurance_total_salary_employee_lines")
 }
 
 model PayrollExpenseRun {

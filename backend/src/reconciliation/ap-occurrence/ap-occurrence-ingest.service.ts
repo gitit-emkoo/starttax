@@ -24,11 +24,13 @@ import {
 const AP_UPLOAD_TYPES: UploadType[] = [
   UploadType.TAX_INVOICE,
   UploadType.HOMETAX_EXCEL,
+  UploadType.CASH_RECEIPT,
 ];
 
 const AP_SOURCE_TYPES: TransactionSourceType[] = [
   TransactionSourceType.TAX_INVOICE,
   TransactionSourceType.HOMETAX_EXCEL,
+  TransactionSourceType.CASH_RECEIPT,
 ];
 
 @Injectable()
@@ -55,7 +57,10 @@ export class ApOccurrenceIngestService {
       return { updated: 0, needReview: 0 };
     }
 
-    if (uploadedFile.taxInvoiceDirection === TaxInvoiceDirection.SALES) {
+    if (
+      uploadedFile.uploadType !== UploadType.CASH_RECEIPT &&
+      uploadedFile.taxInvoiceDirection === TaxInvoiceDirection.SALES
+    ) {
       return { updated: 0, needReview: 0 };
     }
 

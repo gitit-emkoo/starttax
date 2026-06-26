@@ -31,6 +31,21 @@ describe('resolveCounterAccount (AP)', () => {
     );
   });
 
+  it('CASH_RECEIPT source → 미지급금', () => {
+    expect(resolveCounterAccount(TransactionSourceType.CASH_RECEIPT)).toBe(
+      '미지급금',
+    );
+  });
+
+  it('CASH_RECEIPT AP_OCCURRENCE → 미지급금', () => {
+    expect(
+      resolveCounterAccount(
+        TransactionSourceType.CASH_RECEIPT,
+        TransactionProcessingKind.AP_OCCURRENCE,
+      ),
+    ).toBe('미지급금');
+  });
+
   it('PAPER_TAX_INVOICE → 가수금 (D-1 범위 밖)', () => {
     expect(resolveCounterAccount(TransactionSourceType.PAPER_TAX_INVOICE)).toBe(
       '가수금',

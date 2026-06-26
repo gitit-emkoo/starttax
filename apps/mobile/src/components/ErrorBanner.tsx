@@ -6,17 +6,25 @@ const NETWORK_HINT =
   '서버에 연결하지 못했습니다. PC와 폰이 같은 Wi‑Fi인지, apps/mobile/.env 의 EXPO_PUBLIC_API_URL(ipconfig IPv4:3000/api/v1)을 확인해주세요.';
 
 interface Props {
-  error: unknown;
+  error?: unknown;
+  message?: string;
 }
 
-export function ErrorBanner({ error }: Props) {
+export function ErrorBanner({ error, message }: Props) {
+  if (message) {
+    return (
+      <View style={styles.box}>
+        <Text style={styles.text}>{message}</Text>
+      </View>
+    );
+  }
   if (!error) return null;
 
-  let message = '오류가 발생했습니다.';
+  let errorMessage = '오류가 발생했습니다.';
   let hint: string | null = null;
 
   if (error instanceof ApiError) {
-    message = userMessageFromError({
+    errorMessage = userMessageFromError({
       code: error.code,
       message: error.message,
       details: error.details,
@@ -25,7 +33,7 @@ export function ErrorBanner({ error }: Props) {
       error.code === 'VALIDATION_ERROR' &&
       error.message.includes('서버에 연결')
     ) {
-      message = NETWORK_HINT;
+      errorMessage = NETWORK_HINT;
     }
     hint = detailHint({
       code: error.code,
@@ -33,12 +41,12 @@ export function ErrorBanner({ error }: Props) {
       details: error.details,
     });
   } else if (error instanceof Error) {
-    message = error.message;
+    errorMessage = error.message;
   }
 
   return (
     <View style={styles.box}>
-      <Text style={styles.text}>{message}</Text>
+      <Text style={styles.text}>{errorMessage}</Text>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       {__DEV__ && error instanceof ApiError ? (
         <Text style={styles.dev}>

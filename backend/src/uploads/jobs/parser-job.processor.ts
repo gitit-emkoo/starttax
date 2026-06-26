@@ -19,11 +19,14 @@ import { buildParserAudit } from '../audit/parser-audit.builder';
 import { ParserJobService } from './parser-job.service';
 import { UploadAutoClassifyService } from './upload-auto-classify.service';
 import { CardSettlementService } from '../../reconciliation/card-settlement/card-settlement.service';
+import { CardSalesAccountingService } from '../../reconciliation/card-sales-occurrence/card-sales-accounting.service';
+import { CardSalesOccurrenceIngestService } from '../../reconciliation/card-sales-occurrence/card-sales-occurrence-ingest.service';
 import { ApOccurrenceIngestService } from '../../reconciliation/ap-occurrence/ap-occurrence-ingest.service';
 import { ArOccurrenceIngestService } from '../../reconciliation/ar-occurrence/ar-occurrence-ingest.service';
 import { ArSalesReviewService } from '../../reconciliation/ar-occurrence/ar-sales-review.service';
 import { ApSettlementService } from '../../reconciliation/ap-settlement/ap-settlement.service';
 import { ArSettlementService } from '../../reconciliation/ar-settlement/ar-settlement.service';
+import { MonthlyTaskWaiveService } from '../../closing/monthly-task-waive.service';
 
 @Injectable()
 export class ParserJobProcessor {
@@ -39,11 +42,14 @@ export class ParserJobProcessor {
     private readonly parserJobService: ParserJobService,
     private readonly uploadAutoClassify: UploadAutoClassifyService,
     private readonly cardSettlement: CardSettlementService,
+    private readonly cardSalesIngest: CardSalesOccurrenceIngestService,
+    private readonly cardSalesAccounting: CardSalesAccountingService,
     private readonly apOccurrenceIngest: ApOccurrenceIngestService,
     private readonly arOccurrenceIngest: ArOccurrenceIngestService,
     private readonly arSalesReview: ArSalesReviewService,
     private readonly apSettlement: ApSettlementService,
     private readonly arSettlement: ArSettlementService,
+    private readonly monthlyTaskWaive: MonthlyTaskWaiveService,
   ) {}
 
   enqueue(jobId: string): void {
@@ -126,7 +132,7 @@ export class ParserJobProcessor {
       totalAmount,
     };
 
-    if (parseResult.summaryPayload) {
+    if (parseResult.summaryPayload && parseResult.rows.length === 0) {
       const fileMeta = await this.prisma.uploadedFile.findUniqueOrThrow({
         where: { id: uploadedFileId },
       });
@@ -286,23 +292,46 @@ export class ParserJobProcessor {
       );
     }
 
-    if (
+    if (file.uploadType === UploadType.HOMETAX_CARD_SALES) {
+      await this.cardSalesIngest.classifyCardSalesForUpload(
+        corporationId,
+        uploadedFileId,
+      );
+      await this.cardSalesAccounting.confirmCardSalesForUpload(
+        corporationId,
+        uploadedFileId,
+        file.uploadedByUserId,
+      );
+      await this.monthlyTaskWaive.clearWaiveForUpload(
+        corporationId,
+        uploadedFileId,
+        UploadType.HOMETAX_CARD_SALES,
+      );
+      await this.uploadAutoClassify.triggerClosingForUpload(
+        corporationId,
+        uploadedFileId,
+        file.uploadedByUserId,
+      );
+    } else if (
       file.uploadType === UploadType.TAX_INVOICE ||
-      file.uploadType === UploadType.HOMETAX_EXCEL
+      file.uploadType === UploadType.HOMETAX_EXCEL ||
+      file.uploadType === UploadType.CASH_RECEIPT
     ) {
       await this.apOccurrenceIngest.classifyApOccurrenceForUpload(
         corporationId,
         uploadedFileId,
       );
-      await this.arOccurrenceIngest.classifyArOccurrenceForUpload(
-        corporationId,
-        uploadedFileId,
-      );
-      await this.arSalesReview.bootstrapSalesReviewForUpload(
-        corporationId,
-        uploadedFileId,
-        file.uploadedByUserId,
-      );
+      if (file.uploadType !== UploadType.CASH_RECEIPT) {
+        await this.arOccurrenceIngest.classifyArOccurrenceForUpload(
+          corporationId,
+          uploadedFileId,
+        );
+        await this.arSalesReview.bootstrapSalesReviewForUpload(
+          corporationId,
+          uploadedFileId,
+          file.uploadedByUserId,
+        );
+      }
     }
 
     const uploadedMeta = await this.prisma.uploadedFile.findUniqueOrThrow({
@@ -310,7 +339,9 @@ export class ParserJobProcessor {
       select: { taxInvoiceDirection: true },
     });
 
-    if (uploadedMeta.taxInvoiceDirection !== 'SALES') {
+    if (file.uploadType === UploadType.HOMETAX_CARD_SALES) {
+      // ingest·회계확정은 위에서 완료
+    } else if (uploadedMeta.taxInvoiceDirection !== 'SALES') {
       await this.uploadAutoClassify.classifyRawForUpload(
         uploadedFileId,
         corporationId,
@@ -332,6 +363,18 @@ export class ParserJobProcessor {
       await this.arSettlement.classifyArCollectionsForUpload(
         corporationId,
         uploadedFileId,
+      );
+    }
+
+    if (
+      file.uploadType === UploadType.CASH_RECEIPT ||
+      file.uploadType === UploadType.HOMETAX_EXCEL ||
+      file.uploadType === UploadType.TAX_INVOICE
+    ) {
+      await this.monthlyTaskWaive.clearWaiveForUpload(
+        corporationId,
+        uploadedFileId,
+        file.uploadType,
       );
     }
   }

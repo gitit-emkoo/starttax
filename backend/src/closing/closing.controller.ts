@@ -7,11 +7,15 @@ import { AuthUser } from '../common/types/auth-user.type';
 import { ClosingReadinessService } from './closing-readiness.service';
 import { MonthQueryDto } from './dto/month-query.dto';
 import { ExpenseByAccountQueryDto } from './dto/expense-by-account-query.dto';
+import { MonthlyTaskWaiveService } from './monthly-task-waive.service';
 
 @Controller('closing')
 @UseGuards(SupabaseAuthGuard, CorporationGuard)
 export class ClosingController {
-  constructor(private readonly closingReadiness: ClosingReadinessService) {}
+  constructor(
+    private readonly closingReadiness: ClosingReadinessService,
+    private readonly monthlyTaskWaive: MonthlyTaskWaiveService,
+  ) {}
 
   @Get('monthly-summary')
   async monthlySummary(
@@ -142,6 +146,52 @@ export class ClosingController {
     @Query() query: MonthQueryDto,
   ) {
     const data = await this.closingReadiness.reopenMonth(
+      corporationId,
+      query.year,
+      query.month,
+      user.id,
+    );
+    return { success: true, data, meta: {}, message: null };
+  }
+
+  /** docs/32 — 선택 항목 「카드·현금 매출 없음」 */
+  @Post('card-sales-waive')
+  async waiveCardSales(
+    @CorporationId() corporationId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: MonthQueryDto,
+  ) {
+    const data = await this.monthlyTaskWaive.waiveCardSalesUpload(
+      corporationId,
+      query.year,
+      query.month,
+      user.id,
+    );
+    return { success: true, data, meta: {}, message: null };
+  }
+
+  @Post('tax-invoice-waive')
+  async waiveTaxInvoice(
+    @CorporationId() corporationId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: MonthQueryDto,
+  ) {
+    const data = await this.monthlyTaskWaive.waiveTaxInvoiceUpload(
+      corporationId,
+      query.year,
+      query.month,
+      user.id,
+    );
+    return { success: true, data, meta: {}, message: null };
+  }
+
+  @Post('cash-receipt-purchase-waive')
+  async waiveCashReceiptPurchase(
+    @CorporationId() corporationId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: MonthQueryDto,
+  ) {
+    const data = await this.monthlyTaskWaive.waiveCashReceiptPurchaseUpload(
       corporationId,
       query.year,
       query.month,

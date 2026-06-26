@@ -33,7 +33,8 @@ const OUTPUT_VAT_ACCOUNT = '부가세예수금';
 export function isApOccurrenceSource(sourceType: TransactionSourceType): boolean {
   return (
     sourceType === TransactionSourceType.TAX_INVOICE ||
-    sourceType === TransactionSourceType.HOMETAX_EXCEL
+    sourceType === TransactionSourceType.HOMETAX_EXCEL ||
+    sourceType === TransactionSourceType.CASH_RECEIPT
   );
 }
 
@@ -47,6 +48,9 @@ export function resolveCounterAccount(
   if (processingKind === TransactionProcessingKind.AR_OCCURRENCE) {
     return AR_OCCURRENCE_RECEIVABLE;
   }
+  if (processingKind === TransactionProcessingKind.CARD_SALES_OCCURRENCE) {
+    return AR_OCCURRENCE_RECEIVABLE;
+  }
 
   switch (sourceType) {
     case TransactionSourceType.CARD_CSV:
@@ -55,8 +59,8 @@ export function resolveCounterAccount(
       return '보통예금';
     case TransactionSourceType.HOMETAX_EXCEL:
     case TransactionSourceType.TAX_INVOICE:
-      return AP_OCCURRENCE_COUNTER;
     case TransactionSourceType.CASH_RECEIPT:
+      return AP_OCCURRENCE_COUNTER;
     case TransactionSourceType.MANUAL_INPUT:
     case TransactionSourceType.PAPER_TAX_INVOICE:
     case TransactionSourceType.SIMPLE_RECEIPT:
@@ -82,6 +86,12 @@ export function buildJournalEntryPlan(
   transaction: TransactionRaw,
 ): JournalEntryPlan {
   if (transaction.processingKind === TransactionProcessingKind.AR_OCCURRENCE) {
+    return buildArOccurrenceJournalEntryPlan(transaction);
+  }
+
+  if (
+    transaction.processingKind === TransactionProcessingKind.CARD_SALES_OCCURRENCE
+  ) {
     return buildArOccurrenceJournalEntryPlan(transaction);
   }
 

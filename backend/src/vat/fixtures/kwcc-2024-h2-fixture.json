@@ -1,0 +1,227 @@
+{
+  "id": "KWCC-2024-H2-FINAL",
+  "description": "케이더블유씨씨(주) 2024년 제2기 확정 — 세무사 실자료 대조 (docs/30 §14)",
+  "kind": "FINAL_H2",
+  "taxYear": 2024,
+  "periodStart": "2024-07-01",
+  "periodEnd": "2024-12-31",
+  "provisionalFilingPaidTax": 0,
+  "provisionalAssessmentTax": 0,
+  "source": {
+    "corporation": "케이더블유씨씨(주)",
+    "businessNumber": "8498102606",
+    "sourcePdf": "케이더블유씨씨(주)_2024년 2기 확정 부가세 신고서.pdf (신고일 2025-01-20)"
+  },
+  "sourceDocuments": {
+    "salesTaxInvoiceSummary": {
+      "supplierCount": 2,
+      "invoiceCount": 7,
+      "supply": 7436832,
+      "vat": 743683,
+      "note": "홈택스 매출 합계표 — 신고서 (1)"
+    },
+    "purchaseTaxInvoiceSummary": {
+      "supplierCount": 10,
+      "invoiceCount": 43,
+      "supply": 32793274,
+      "vat": 3279325,
+      "note": "홈택스 매입 합계표 — (10)+(11) 합계"
+    },
+    "purchaseGeneralBucket10": {
+      "supply": 15611424,
+      "vat": 1561140
+    },
+    "purchaseFixedAssetBucket11": {
+      "supply": 17181850,
+      "vat": 1718185,
+      "note": "신고서 (11) 고정자산 매입"
+    },
+    "cardReceiptStatement": {
+      "invoiceCount": null,
+      "supply": 135943,
+      "vat": 13588,
+      "total": 149531,
+      "note": "홈택스 수령명세서 (41) 일반매입 — 신고서 (14) SSoT. 건수 미확인"
+    },
+    "onlineSalesOtherBucket4": {
+      "supply": 5842168,
+      "vat": 584211,
+      "total": 6426379,
+      "ssfShopTotal": 1873960,
+      "musinsaTotal": 4552419,
+      "note": "SSF·무신사 건별 합계 = (4). 무신사는 실매출신고(판매지원금 포함) 기준"
+    },
+    "filingForm": {
+      "outputVatTotalForm21": 1327894,
+      "inputVatDeductible": 3292913,
+      "primaryNetVat": -1965019,
+      "penaltyVat": 57559,
+      "finalPayableVat": -1907460,
+      "note": "(27)=(30) 환급. 가산세 (26)는 MVP 엔진 미포함 — NEED_EXPERT"
+    },
+    "bankStatementExports": {
+      "note": "통장 = 정산 레일(docs/17). VAT 집계 SSoT 아님 — BANK_CSV는 bucket 제외",
+      "files": [
+        {
+          "label": "기업은행(018) 4분기",
+          "period": "2024-10-01~2024-12-31",
+          "transactionRows": 26
+        },
+        {
+          "label": "기업은행(021) 4분기",
+          "period": "2024-10-01~2024-12-31",
+          "transactionRows": 17
+        },
+        {
+          "label": "국민은행 3분기",
+          "period": "2024-07-01~2024-09-30",
+          "withdrawalTotal": 12238311,
+          "depositTotal": 12222813
+        },
+        {
+          "label": "국민은행 4분기",
+          "period": "2024-10-01~2024-12-31",
+          "withdrawalTotal": 6385168,
+          "depositTotal": 7457541
+        }
+      ],
+      "notableDeposits": [
+        {
+          "date": "2024-10-10",
+          "counterparty": "(주)무신사페이먼츠",
+          "amount": 896125,
+          "note": "온라인몰 정산 입금 — 매출 (4)와 별도 수금 레일"
+        }
+      ]
+    },
+    "cardUsageExports": {
+      "note": "카드 이용내역(CARD_CSV) ≠ 수령명세서. 공제 대상만 (15) — docs/30 §8 D1·(17)",
+      "bcCardInUseFromMonth": 11,
+      "bcCardInUseFromMonthNote": "비씨카드는 2024년 11월 법인카드 개시 — 7~10월 비씨 내역 없음(정상)",
+      "filingReceiptStatementSsoT": {
+        "supply": 135943,
+        "vat": 13588,
+        "total": 149531
+      },
+      "files": [
+        {
+          "label": "국민카드 이용 내역(7-9월).xlsx",
+          "sheets": {
+            "7월": { "transactionCount": 121, "approvalTotal": 6447767 },
+            "8월": { "transactionCount": 118, "approvalTotal": 7295461 },
+            "9월": { "transactionCount": 128, "approvalTotal": 9179102 }
+          },
+          "transactionCount": 367,
+          "approvalTotal": 22922330
+        },
+        {
+          "label": "국민카드 이용 내역(10-12월).xlsx",
+          "sheets": {
+            "10월": { "transactionCount": 106, "approvalTotal": 9803772 },
+            "11월": { "transactionCount": 63, "approvalTotal": 3380456 },
+            "12월": { "transactionCount": 9, "approvalTotal": 3619617 }
+          },
+          "transactionCount": 178,
+          "approvalTotal": 16803845
+        },
+        {
+          "label": "국민카드 이용 내역(12월).xlsx",
+          "transactionCount": 3,
+          "approvalTotal": 65670,
+          "note": "결제월 12월 추가분 — 10-12 파일과 중복 없음"
+        },
+        {
+          "label": "비씨카드 이용 내역(11월).xls",
+          "transactionCount": 25,
+          "approvalTotal": 513360,
+          "note": "법인카드 개시월 — 7~10월 비씨 없음"
+        },
+        {
+          "label": "비씨카드 이용 내역(12월).xls",
+          "transactionCount": 21,
+          "approvalTotal": 843290,
+          "note": "개시 후 2개월차"
+        },
+        {
+          "label": "비씨카드 이용대금명세서(10월~12월).pdf",
+          "decBillingPaymentTotal": 592828,
+          "note": "파일명 10~12월이나 실질 11월 승인분 12/25 청구 — 기업은행(021) 592,828"
+        }
+      ],
+      "rawExportTotals": {
+        "transactionCount": 594,
+        "approvalTotal": 41148495,
+        "periodCovered": "2024-07~12",
+        "byIssuer": {
+          "kb": { "months": "7~12", "transactionCount": 548, "approvalTotal": 39791845 },
+          "bc": { "months": "11~12", "transactionCount": 46, "approvalTotal": 1356650, "note": "11월 개시" }
+        }
+      },
+      "reconciliationGap": {
+        "rawMinusFilingReceiptTotal": 40998964,
+        "note": "대부분 비공제·개인성·세금계산서 중복(D1) 등 — 수령명세서만 (15) 집계"
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "kwcc-h2-ar-summary",
+      "transactionDate": "2024-09-15",
+      "amount": 8180515,
+      "vatAmount": 743683,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AR_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    },
+    {
+      "id": "kwcc-h2-ap-general",
+      "transactionDate": "2024-08-01",
+      "amount": 17172564,
+      "vatAmount": 1561140,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AP_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    },
+    {
+      "id": "kwcc-h2-ap-fixed",
+      "transactionDate": "2024-10-12",
+      "amount": 18900035,
+      "vatAmount": 1718185,
+      "sourceType": "HOMETAX_EXCEL",
+      "processingKind": "AP_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE",
+      "accountTitle": "비품"
+    },
+    {
+      "id": "kwcc-h2-card-receipt",
+      "transactionDate": "2024-11-15",
+      "amount": 149531,
+      "vatAmount": 13588,
+      "sourceType": "CARD_CSV",
+      "processingKind": "EXPENSE_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE"
+    }
+  ],
+  "expectedFromPdf": {
+    "salesTaxInvoiceVat": 743683,
+    "purchaseInvoiceVat": 1561140,
+    "purchaseFixedAssetVat": 1718185,
+    "purchaseCardVat": 13588,
+    "nonDeductibleVat": 0,
+    "outputVatTotal": 743683,
+    "inputVatDeductible": 3292913,
+    "primaryNetVat": -2549230,
+    "finalPayableVat": -2549230
+  },
+  "expectedFromPdfFilingForm": {
+    "outputVatTotalForm21": 1327894,
+    "primaryNetVat": -1965019,
+    "finalPayableVat": -1965019,
+    "note": "㉰=(9)−(17). (4) 포함·예정(24)=0(2기 예정 징수제외). 가산세 제외"
+  },
+  "expectedFromPdfFilingFormWithPenalty": {
+    "finalPayableVat": -1907460,
+    "penaltyVat": 57559,
+    "note": "신고서 (27) — 가산세 MVP 범위 밖"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "description": "홈택스 카드매출 샘플 — docs/32 Phase 2a",
+  "corporationBusinessNumber": "1234567890",
+  "periodStart": "2026-01-01",
+  "periodEnd": "2026-06-30",
+  "rows": [
+    {
+      "id": "card-sales-1",
+      "transactionDate": "2026-03-15",
+      "amount": 110000,
+      "vatAmount": 10000,
+      "sourceType": "HOMETAX_CARD_SALES",
+      "processingKind": "CARD_SALES_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE",
+      "accountTitle": "매출"
+    },
+    {
+      "id": "card-sales-2",
+      "transactionDate": "2026-04-20",
+      "amount": 55000,
+      "vatAmount": 5000,
+      "sourceType": "HOMETAX_CARD_SALES",
+      "processingKind": "CARD_SALES_OCCURRENCE",
+      "vatStatus": "DEDUCTIBLE",
+      "accountTitle": "매출"
+    }
+  ],
+  "expected": {
+    "cardSalesSupply": 150000,
+    "cardSalesVat": 15000,
+    "outputVatTotal": 15000,
+    "bucket3Count": 2
+  }
+}

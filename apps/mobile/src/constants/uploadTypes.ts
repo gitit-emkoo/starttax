@@ -4,6 +4,7 @@ export const UPLOAD_TYPE_OPTIONS: { value: UploadType; label: string }[] = [
   { value: 'CARD_CSV', label: '카드 CSV' },
   { value: 'BANK_CSV', label: '은행 CSV' },
   { value: 'HOMETAX_EXCEL', label: '홈택스 Excel' },
+  { value: 'HOMETAX_CARD_SALES', label: '홈택스 카드매출' },
   { value: 'TAX_INVOICE', label: '세금계산서' },
   { value: 'CASH_RECEIPT', label: '현금영수증' },
 ];

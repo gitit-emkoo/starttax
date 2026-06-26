@@ -48,6 +48,8 @@ import {
   resolveLedgerReadinessStatus,
   type SettlementPendingCounts,
 } from './closing-ledger-readiness.util';
+import { VatFilingGuardService } from '../vat/vat-filing-guard.service';
+import { MonthlyTaskWaiveService } from './monthly-task-waive.service';
 
 function decimalToNumber(value: unknown): number {
   if (value == null) return 0;
@@ -65,6 +67,8 @@ export class ClosingReadinessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly closingAudit: ClosingAuditService,
+    private readonly vatFilingGuard: VatFilingGuardService,
+    private readonly monthlyTaskWaive: MonthlyTaskWaiveService,
     @Inject(forwardRef(() => ReconciliationService))
     private readonly reconciliation: ReconciliationService,
   ) {}
@@ -253,6 +257,12 @@ export class ClosingReadinessService {
       };
     }
 
+    await this.vatFilingGuard.assertMonthReopenAllowed(
+      corporationId,
+      year,
+      month,
+    );
+
     const ledger = await this.evaluateLedgerReadiness(corporationId, year, month);
     const { accounting: _accounting, ...ledgerEvaluation } = ledger;
     const summarySnapshot = {
@@ -323,13 +333,37 @@ export class ClosingReadinessService {
             TransactionSourceType.CARD_CSV,
             TransactionSourceType.TAX_INVOICE,
             TransactionSourceType.HOMETAX_EXCEL,
+            TransactionSourceType.HOMETAX_CARD_SALES,
+            TransactionSourceType.CASH_RECEIPT,
             TransactionSourceType.BANK_CSV,
           ],
         },
       },
       select: { sourceType: true, status: true },
     });
-    const base = buildExpenseOccurrenceSummary(rows);
+    const [cardSalesWaived, taxInvoiceWaived, cashReceiptPurchaseWaived] =
+      await Promise.all([
+        this.monthlyTaskWaive.isCardSalesWaived(
+          corporationId,
+          range.year,
+          range.month,
+        ),
+        this.monthlyTaskWaive.isTaxInvoiceWaived(
+          corporationId,
+          range.year,
+          range.month,
+        ),
+        this.monthlyTaskWaive.isCashReceiptPurchaseWaived(
+          corporationId,
+          range.year,
+          range.month,
+        ),
+      ]);
+    const base = buildExpenseOccurrenceSummary(rows, {
+      cardSalesWaived,
+      taxInvoiceWaived,
+      cashReceiptPurchaseWaived,
+    });
 
     const filing = await this.prisma.withholdingTaxFiling.findUnique({
       where: {

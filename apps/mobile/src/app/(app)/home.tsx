@@ -18,14 +18,24 @@ import {
 } from '@/api/endpoints/closing';
 import { getPaymentSetup } from '@/api/endpoints/payment-setup';
 import { getPayrollMonthStatus, getPayrollSetupStatus } from '@/api/endpoints/payroll';
+import { getVatFilingCurrent } from '@/api/endpoints/vat';
+import {
+  getEmployedIncomePaymentStatement,
+  getPaymentStatementCurrent,
+  getPaymentStatementForPaymentMonth,
+} from '@/api/endpoints/payment-statement';
+import { getInsuranceTotalSalary } from '@/api/endpoints/insurance-total-salary';
+import { PAYROLL_SECTION_COPY } from '@/constants/payrollSection';
+import { freelancerPaymentRowSubtitle } from '@/lib/freelancer-payment-display';
 import { FilingObligationRow } from '@/components/FilingObligationRow';
 import { MonthlyTaskRow } from '@/components/MonthlyTaskRow';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { SurfaceCard } from '@/components/SurfaceCard';
 import {
-  filingsVisibleInMonth,
+  getFilingObligationDef,
   type FilingObligationDef,
 } from '@/constants/filingObligations';
+import { resolveSeasonalFilingObligations, employedIncomeTaxYearForFilingSeason } from '@/lib/filing-calendar';
 import {
   LEDGER_MONTHLY_TASKS,
   MONTHLY_FLOW_GUIDE_MESSAGE,
@@ -37,6 +47,7 @@ import {
   filingStatusForItem,
   type FilingDisplayStatus,
 } from '@/lib/filing-obligation-status';
+import { monthReopenBlockedAlert } from '@/lib/vat-reopen-error';
 import {
   calendarYearMonth,
   currentYearMonth,
@@ -91,13 +102,64 @@ export default function HomeScreen() {
     (s) => s.dismissPaymentSetupPrompt,
   );
   const { year, month } = useMemo(() => currentYearMonth(), []);
-  const calendarLabel = useMemo(() => {
-    const cal = calendarYearMonth();
-    return formatMonthLabel(cal.year, cal.month);
-  }, []);
+  const calendar = useMemo(() => calendarYearMonth(), []);
+  const calendarLabel = useMemo(
+    () => formatMonthLabel(calendar.year, calendar.month),
+    [calendar.year, calendar.month],
+  );
   const ledgerMonthLabel = formatLedgerMonthLabel(month);
   const ledgerMonthLabelFull = formatMonthLabel(year, month);
-  const filingItems = useMemo(() => filingsVisibleInMonth(month), [month]);
+  const seasonalFilingItems = useMemo(() => resolveSeasonalFilingObligations(), []);
+  const simpleBusinessDef = getFilingObligationDef('simple_business_income');
+  const payrollStatementDef = getFilingObligationDef('payroll_statement');
+  const annualPayrollDef = getFilingObligationDef('annual_payroll');
+  const payrollStatementSeason =
+    payrollStatementDef?.enabled === true &&
+    seasonalFilingItems.some((item) => item.id === 'payroll_statement');
+  const annualPayrollSeason =
+    annualPayrollDef?.enabled === true &&
+    seasonalFilingItems.some((item) => item.id === 'annual_payroll');
+  const employedTaxYear = employedIncomeTaxYearForFilingSeason();
+  const vatFilingEnabled = useMemo(
+    () => seasonalFilingItems.some((item) => item.id === 'vat' && item.enabled),
+    [seasonalFilingItems],
+  );
+
+  const paymentStatementQuery = useQuery({
+    queryKey: queryKeys.paymentStatementCurrent(),
+    queryFn: getPaymentStatementCurrent,
+    enabled: !!corporationId && simpleBusinessDef?.enabled === true,
+  });
+
+  const freelancerPaymentQuery = useQuery({
+    queryKey: queryKeys.paymentStatementPaymentMonth(year, month),
+    queryFn: () => getPaymentStatementForPaymentMonth(year, month),
+    enabled: !!corporationId && simpleBusinessDef?.enabled === true,
+  });
+
+  const employedPaymentQuery = useQuery({
+    queryKey: queryKeys.employedIncomePaymentStatement(employedTaxYear),
+    queryFn: () => getEmployedIncomePaymentStatement(employedTaxYear),
+    enabled: !!corporationId && payrollStatementSeason,
+  });
+
+  const insuranceTotalSalaryQuery = useQuery({
+    queryKey: queryKeys.insuranceTotalSalary(employedTaxYear),
+    queryFn: () => getInsuranceTotalSalary(employedTaxYear),
+    enabled: !!corporationId && annualPayrollSeason,
+  });
+
+  const filingItems = useMemo(() => {
+    const items = [...seasonalFilingItems];
+    if (simpleBusinessDef?.enabled && paymentStatementQuery.data?.visible) {
+      items.push(simpleBusinessDef);
+    }
+    return items;
+  }, [
+    seasonalFilingItems,
+    simpleBusinessDef,
+    paymentStatementQuery.data?.visible,
+  ]);
 
   const summaryQuery = useQuery({
     queryKey: queryKeys.closingSummary(year, month),
@@ -123,15 +185,52 @@ export default function HomeScreen() {
     enabled: !!corporationId,
   });
 
+  const vatFilingQuery = useQuery({
+    queryKey: queryKeys.vatFilingCurrent(),
+    queryFn: getVatFilingCurrent,
+    enabled: !!corporationId && vatFilingEnabled,
+  });
+
   const refetchSummary = summaryQuery.refetch;
   const refetchPayrollStatus = payrollStatusQuery.refetch;
+  const refetchVatFiling = vatFilingQuery.refetch;
+  const refetchPaymentStatement = paymentStatementQuery.refetch;
+  const refetchFreelancerPayment = freelancerPaymentQuery.refetch;
+  const refetchEmployedPayment = employedPaymentQuery.refetch;
+  const refetchInsuranceTotalSalary = insuranceTotalSalaryQuery.refetch;
 
   useFocusEffect(
     useCallback(() => {
       if (!corporationId) return;
       void refetchSummary();
       void refetchPayrollStatus();
-    }, [corporationId, refetchSummary, refetchPayrollStatus]),
+      if (vatFilingEnabled) {
+        void refetchVatFiling();
+      }
+      if (simpleBusinessDef?.enabled) {
+        void refetchPaymentStatement();
+        void refetchFreelancerPayment();
+      }
+      if (payrollStatementSeason) {
+        void refetchEmployedPayment();
+      }
+      if (annualPayrollSeason) {
+        void refetchInsuranceTotalSalary();
+      }
+    }, [
+      corporationId,
+      refetchSummary,
+      refetchPayrollStatus,
+      refetchVatFiling,
+      refetchPaymentStatement,
+      refetchFreelancerPayment,
+      refetchEmployedPayment,
+      refetchInsuranceTotalSalary,
+      vatFilingEnabled,
+      simpleBusinessDef?.enabled,
+      payrollStatementSeason,
+      annualPayrollSeason,
+    ]),
   );
 
   const needsPaymentSetup =
@@ -154,7 +253,8 @@ export default function HomeScreen() {
       );
     },
     onError: (e: Error) => {
-      Alert.alert('마감을 취소할 수 없습니다', e.message);
+      const { title, message } = monthReopenBlockedAlert(e);
+      Alert.alert(title, message);
     },
   });
 
@@ -238,6 +338,79 @@ export default function HomeScreen() {
       } else {
         status = 'NOT_STARTED';
         subtitle = '이번 달 급여 확인이 필요해요';
+      }
+    }
+
+    if (item.id === 'vat' && item.enabled) {
+      const vf = vatFilingQuery.data;
+      const seasonGuide = vf?.filing.filingDueGuide;
+      if (vf?.filing.status === 'FILED') {
+        status = 'COMPLETED';
+        subtitle = seasonGuide ?? '부가세 신고 완료';
+      } else if (vf?.filing.status === 'READY_TO_FILE') {
+        status = 'IN_PROGRESS';
+        subtitle = '홈택스 입력 후 신고 완료해 주세요';
+      } else if (
+        vf?.eligibility.status === 'NEED_DATA_COMPLETION' ||
+        vf?.eligibility.status === 'NEED_EXPERT_REVIEW'
+      ) {
+        status = 'IN_PROGRESS';
+        subtitle = '장부·자료 확인이 필요해요';
+      } else if (vf?.filing.status === 'REVIEWING') {
+        status = 'IN_PROGRESS';
+        subtitle = '누락 종이계산서 확인이 필요해요';
+      } else {
+        status = 'NOT_STARTED';
+        subtitle = seasonGuide ?? item.subtitle;
+      }
+    }
+
+    if (item.id === 'simple_business_income' && item.enabled) {
+      const ps = paymentStatementQuery.data;
+      const filing = ps?.filing;
+      if (filing?.status === 'FILED') {
+        status = 'COMPLETED';
+        subtitle = `${ps?.paymentMonthLabel ?? ''} 지급 — 신고 완료`;
+      } else if (filing?.status === 'READY_TO_FILE') {
+        status = 'IN_PROGRESS';
+        subtitle = '홈택스 입력 후 신고 완료해 주세요';
+      } else {
+        status = 'NOT_STARTED';
+        subtitle = `지난달(${ps?.paymentMonthLabel ?? ''}) 프리랜서·용역 지급 확인`;
+      }
+    }
+
+    if (item.id === 'payroll_statement' && item.enabled) {
+      const ep = employedPaymentQuery.data;
+      if (ep?.filing?.status === 'FILED') {
+        status = 'COMPLETED';
+        subtitle = `${ep.taxYearLabel} 귀속 — 신고 완료`;
+      } else if (ep?.filing?.status === 'READY_TO_FILE') {
+        status = 'IN_PROGRESS';
+        subtitle = '홈택스 입력 후 신고 완료해 주세요';
+      } else if (!ep?.hasData) {
+        status = 'NOT_STARTED';
+        subtitle = 'FILED 급여대장이 없습니다';
+      } else {
+        status = 'NOT_STARTED';
+        subtitle = `${ep.taxYearLabel} 귀속 · FILED ${ep.filedMonthCount}개월 · ${ep.aggregation.totals.employeeCount}명`;
+      }
+    }
+
+    if (item.id === 'annual_payroll' && item.enabled) {
+      const its = insuranceTotalSalaryQuery.data;
+      if (its?.filing?.status === 'FILED') {
+        status = 'COMPLETED';
+        subtitle = `${its.fiscalYearLabel} 귀속 — 신고 완료`;
+      } else if (its?.filing?.status === 'READY_TO_FILE') {
+        status = 'IN_PROGRESS';
+        subtitle = 'EDI 입력 후 신고 완료해 주세요';
+      } else if (!its?.hasPayrollData) {
+        status = 'NOT_STARTED';
+        subtitle = 'FILED 급여대장이 없습니다';
+      } else {
+        status = 'NOT_STARTED';
+        subtitle = `${its.fiscalYearLabel} 귀속 · FILED ${its.filedMonthCount}개월 · ${its.aggregation.totals.employeeCount}명`;
       }
     }
 
@@ -325,7 +498,12 @@ export default function HomeScreen() {
     const canPress =
       task.route.kind !== 'none' &&
       isTaskPressable(task.id, summary, task.enabled);
-    const showClosedUploadHint = monthClosed && isUploadTaskId(task.id);
+    const showClosedUploadHint =
+      monthClosed &&
+      (isUploadTaskId(task.id) ||
+        ((task.id === 'card_sales_upload' ||
+          task.id === 'cash_receipt_purchase') &&
+          status === 'NOT_STARTED'));
     const showBankLockedHint =
       task.id === 'bank_upload' && status === 'LOCKED' && !monthClosed;
 
@@ -337,8 +515,26 @@ export default function HomeScreen() {
         bankUploadLockReason(summary) === 'payroll_expense'
           ? '급여 발생전표 확정 후 이용할 수 있어요'
           : '카드·세금계산서 회계확정 후 이용할 수 있어요';
-    } else if (status === 'NEED_ACTION' && (task.id === 'card_upload' || task.id === 'tax_invoice')) {
+    } else if (
+      status === 'NEED_ACTION' &&
+      (task.id === 'card_upload' ||
+        task.id === 'tax_invoice' ||
+        task.id === 'cash_receipt_purchase')
+    ) {
       subtitle = '검토·회계확정이 필요해요';
+    } else if (task.id === 'card_sales_upload' && status === 'WAIVED') {
+      subtitle = '이번 달 카드·현금 매출 없음으로 처리했어요';
+    } else if (task.id === 'tax_invoice' && status === 'WAIVED') {
+      subtitle = '이번 달 세금계산서 없음으로 처리했어요';
+    } else if (task.id === 'cash_receipt_purchase' && status === 'WAIVED') {
+      subtitle = '이번 달 현금영수증 매입 없음으로 처리했어요';
+    } else if (
+      monthClosed &&
+      (task.id === 'card_sales_upload' ||
+        task.id === 'cash_receipt_purchase') &&
+      status === 'NOT_STARTED'
+    ) {
+      subtitle = '마감된 달입니다. 수정하려면 마감을 먼저 취소해 주세요';
     }
 
     function handleTaskPress() {
@@ -463,13 +659,11 @@ export default function HomeScreen() {
       </SurfaceCard>
 
       <SurfaceCard style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>급여</Text>
-        <Text style={styles.sectionSubtitle}>
-          기초자료 · 발행된 급여대장 — 원천세 신고에 쓰는 숫자 (장부와 별도)
-        </Text>
+        <Text style={styles.sectionTitle}>{PAYROLL_SECTION_COPY.title}</Text>
+        <Text style={styles.sectionSubtitle}>{PAYROLL_SECTION_COPY.subtitle}</Text>
         <View style={styles.taskList}>
           {renderPayrollSectionRow(
-            '기초자료 · 4대보험',
+            PAYROLL_SECTION_COPY.setupRowTitle,
             payrollSetupQuery.data?.status === 'SETUP_DONE'
               ? '등록 완료'
               : '대표·직원 기본급·보험 설정',
@@ -480,9 +674,22 @@ export default function HomeScreen() {
               } as unknown as '/closing'),
           )}
           {renderPayrollSectionRow(
-            '발행된 급여대장',
+            PAYROLL_SECTION_COPY.issuedRowTitle,
             '원천세 신고 완료한 달 목록',
             () => router.push('/payroll/issued' as '/closing'),
+          )}
+          {renderPayrollSectionRow(
+            PAYROLL_SECTION_COPY.freelancerRowTitle,
+            freelancerPaymentRowSubtitle({
+              lineCount: freelancerPaymentQuery.data?.lineCount ?? 0,
+              totalPayment: freelancerPaymentQuery.data?.totalPayment ?? '0',
+              filingStatus: freelancerPaymentQuery.data?.filing?.status ?? null,
+            }),
+            () =>
+              router.push({
+                pathname: '/payroll/freelancer-payments',
+                params: { year: String(year), month: String(month) },
+              } as unknown as '/closing'),
           )}
         </View>
       </SurfaceCard>

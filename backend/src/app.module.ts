@@ -15,6 +15,9 @@ import { ClosingModule } from './closing/closing.module';
 import { ReconciliationModule } from './reconciliation/reconciliation.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { WithholdingTaxModule } from './withholding-tax/withholding-tax.module';
+import { VatModule } from './vat/vat.module';
+import { PaymentStatementModule } from './payment-statement/payment-statement.module';
+import { InsuranceTotalSalaryModule } from './insurance-total-salary/insurance-total-salary.module';
 
 @Module({
   imports: [
@@ -34,6 +37,9 @@ import { WithholdingTaxModule } from './withholding-tax/withholding-tax.module';
     ReconciliationModule,
     PayrollModule,
     WithholdingTaxModule,
+    VatModule,
+    PaymentStatementModule,
+    InsuranceTotalSalaryModule,
   ],
 })
 export class AppModule {}

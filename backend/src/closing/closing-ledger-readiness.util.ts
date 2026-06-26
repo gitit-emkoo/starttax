@@ -34,8 +34,8 @@ function expenseFlowPendingReasons(
       code: ClosingReadinessRule.CARD_AXIS_INCOMPLETE,
       count: 1,
       message: expense.card.uploaded
-        ? '카드 내역 회계확정이 남아 있습니다'
-        : '카드 내역 업로드가 필요합니다',
+        ? '법인카드 내역 회계확정이 남아 있습니다'
+        : '법인카드 사용내역 업로드가 필요합니다',
     });
   }
   if (!expense.taxAxisReady) {

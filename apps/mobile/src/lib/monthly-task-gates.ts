@@ -86,6 +86,13 @@ export function isTaskPressable(
   if (!enabled) return false;
   if (taskId === 'payroll_expense') return true;
   if (isLedgerMonthClosed(summary) && isUploadTaskId(taskId)) return false;
+  if (
+    (taskId === 'card_sales_upload' ||
+      taskId === 'cash_receipt_purchase') &&
+    isLedgerMonthClosed(summary)
+  ) {
+    return false;
+  }
   if (taskId === 'bank_upload') return isBankUploadUnlocked(summary);
   return true;
 }

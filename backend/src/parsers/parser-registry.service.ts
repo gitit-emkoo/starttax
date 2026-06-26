@@ -11,6 +11,7 @@ import { ParserResult } from './types/parser-output.row';
 import { isSummaryOnlyByMime, toSourceType } from './upload-type.mapper';
 import { CardCsvParser } from './impl/card-csv.parser';
 import { BankCsvParser } from './impl/bank-csv.parser';
+import { HometaxCardSalesParser } from './impl/hometax-card-sales.parser';
 import { HometaxExcelParser } from './impl/hometax-excel.parser';
 import { CashReceiptParser } from './impl/cash-receipt.parser';
 import { TaxInvoiceTabularParser } from './impl/tax-invoice-tabular.parser';
@@ -26,6 +27,7 @@ export class ParserRegistryService {
       new CardCsvParser(),
       new BankCsvParser(),
       new HometaxExcelParser(),
+      new HometaxCardSalesParser(),
       new CashReceiptParser(),
       new TaxInvoiceTabularParser(),
     ];

@@ -111,3 +111,33 @@ export function postClosingMonthReopen(
     { method: 'POST' },
   );
 }
+
+export function postCardSalesWaive(
+  year: number,
+  month: number,
+): Promise<{ waivedAt: string }> {
+  return apiRequest<{ waivedAt: string }>(
+    `/closing/card-sales-waive?${monthQuery(year, month)}`,
+    { method: 'POST' },
+  );
+}
+
+export function postTaxInvoiceWaive(
+  year: number,
+  month: number,
+): Promise<{ waivedAt: string }> {
+  return apiRequest<{ waivedAt: string }>(
+    `/closing/tax-invoice-waive?${monthQuery(year, month)}`,
+    { method: 'POST' },
+  );
+}
+
+export function postCashReceiptPurchaseWaive(
+  year: number,
+  month: number,
+): Promise<{ waivedAt: string }> {
+  return apiRequest<{ waivedAt: string }>(
+    `/closing/cash-receipt-purchase-waive?${monthQuery(year, month)}`,
+    { method: 'POST' },
+  );
+}

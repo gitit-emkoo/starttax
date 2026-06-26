@@ -7,6 +7,7 @@ const UPLOAD_TO_SOURCE: Record<UploadType, TransactionSourceType> = {
   [UploadType.CARD_CSV]: TransactionSourceType.CARD_CSV,
   [UploadType.BANK_CSV]: TransactionSourceType.BANK_CSV,
   [UploadType.HOMETAX_EXCEL]: TransactionSourceType.HOMETAX_EXCEL,
+  [UploadType.HOMETAX_CARD_SALES]: TransactionSourceType.HOMETAX_CARD_SALES,
   [UploadType.TAX_INVOICE]: TransactionSourceType.TAX_INVOICE,
   [UploadType.CASH_RECEIPT]: TransactionSourceType.CASH_RECEIPT,
   [UploadType.PAPER_TAX_INVOICE]: TransactionSourceType.PAPER_TAX_INVOICE,

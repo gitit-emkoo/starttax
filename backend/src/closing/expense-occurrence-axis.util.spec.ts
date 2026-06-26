@@ -85,4 +85,62 @@ describe('buildExpenseOccurrenceSummary', () => {
     expect(ready.payrollExpense.expenseReady).toBe(true);
     expect(ready.bankUploadUnlocked).toBe(true);
   });
+
+  it('marks card sales axis ready when waived without upload', () => {
+    const summary = buildExpenseOccurrenceSummary([], {
+      cardSalesWaived: true,
+    });
+    expect(summary.cardSales.waived).toBe(true);
+    expect(summary.cardSalesAxisReady).toBe(true);
+    expect(summary.cardSales.uploaded).toBe(false);
+  });
+
+  it('unlocks tax axis when tax invoice waived without upload', () => {
+    const summary = buildExpenseOccurrenceSummary(
+      [
+        {
+          sourceType: TransactionSourceType.CARD_CSV,
+          status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        },
+      ],
+      { taxInvoiceWaived: true },
+    );
+    expect(summary.taxAxisReady).toBe(true);
+    expect(summary.taxInvoice.waived).toBe(true);
+    expect(summary.bankUploadUnlocked).toBe(true);
+  });
+
+  it('tracks cash receipt purchase axis separately from card', () => {
+    const summary = buildExpenseOccurrenceSummary(
+      [
+        {
+          sourceType: TransactionSourceType.CASH_RECEIPT,
+          status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        },
+      ],
+      { cashReceiptPurchaseWaived: false },
+    );
+    expect(summary.cashReceiptPurchaseAxisReady).toBe(true);
+    expect(summary.cashReceiptPurchase.confirmed).toBe(1);
+    expect(summary.cardAxisReady).toBe(false);
+  });
+
+  it('marks cash receipt purchase axis ready when waived', () => {
+    const summary = buildExpenseOccurrenceSummary([], {
+      cashReceiptPurchaseWaived: true,
+    });
+    expect(summary.cashReceiptPurchase.waived).toBe(true);
+    expect(summary.cashReceiptPurchaseAxisReady).toBe(true);
+  });
+
+  it('marks card sales axis ready when hometax upload confirmed', () => {
+    const summary = buildExpenseOccurrenceSummary([
+      {
+        sourceType: TransactionSourceType.HOMETAX_CARD_SALES,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+      },
+    ]);
+    expect(summary.cardSalesAxisReady).toBe(true);
+    expect(summary.cardSales.confirmed).toBe(1);
+  });
 });

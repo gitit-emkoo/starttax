@@ -466,6 +466,16 @@ WHERE default_non_taxable_meal = 200000
 - [x] 간이세액표 전체 import (`scripts/import-tax-table.mjs` → `tax-table-2024-03` / `tax-table-2026-03`)
 - [ ] 대조 테스트·실제 신고자료 검증
 
+## Phase G — 부가세 신고 엔진 (`docs/30`)
+
+- [x] `docs/30` SSoT 확정 (법인 4회·별지21호·bucket·출시 대조·§15 실무 오류 방지)
+- [ ] Prisma `VatFiling` + `VatFilingKind` (§2-5)
+- [ ] `VatAggregationService` (§3-2, §4-6)
+- [ ] `VatCrossProofDuplicateService` (§8)
+- [ ] API §11 + `/filing/vat` UI
+- [ ] `docs/30` §14 대조 — 2024·2025 실제 신고서 (1)(10)(15)(17)㉰(30) 0원
+- [ ] `enabled: true` — **Phase G 대조 통과 후만**
+
 ## Phase D — 원천세 범위·진입 게이트 (`docs/27`)
 
 - [x] `docs/27` SSoT 확정 (셀프 가능/범위 밖·연말정산 포함)

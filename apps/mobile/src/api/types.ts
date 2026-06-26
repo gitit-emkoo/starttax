@@ -27,6 +27,7 @@ export type UploadType =
   | 'CARD_CSV'
   | 'BANK_CSV'
   | 'HOMETAX_EXCEL'
+  | 'HOMETAX_CARD_SALES'
   | 'TAX_INVOICE'
   | 'CASH_RECEIPT';
 
@@ -120,10 +121,29 @@ export interface ClosingMonthlySummaryData {
   /** docs/22 — 비용 발생 축 잠금 */
   expenseOccurrence?: {
     card: { uploaded: boolean; pending: number; confirmed: number };
-    taxInvoice: { uploaded: boolean; pending: number; confirmed: number };
+    cardSales: {
+      uploaded: boolean;
+      pending: number;
+      confirmed: number;
+      waived: boolean;
+    };
+    taxInvoice: {
+      uploaded: boolean;
+      pending: number;
+      confirmed: number;
+      waived: boolean;
+    };
+    cashReceiptPurchase: {
+      uploaded: boolean;
+      pending: number;
+      confirmed: number;
+      waived: boolean;
+    };
     bank: { uploaded: boolean };
     cardAxisReady: boolean;
+    cardSalesAxisReady: boolean;
     taxAxisReady: boolean;
+    cashReceiptPurchaseAxisReady: boolean;
     bankAxisReady: boolean;
     payrollExpense: {
       applies: boolean;

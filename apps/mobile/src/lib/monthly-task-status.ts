@@ -15,8 +15,27 @@ export type TaskDisplayStatus =
   | 'IN_PROGRESS'
   | 'NEED_ACTION'
   | 'COMPLETED'
+  | 'WAIVED'
   | 'DISABLED'
   | 'LOCKED';
+
+function waivableAxisStatus(
+  axis:
+    | {
+        uploaded: boolean;
+        pending: number;
+        confirmed: number;
+        waived: boolean;
+      }
+    | undefined,
+): TaskDisplayStatus {
+  if (axis?.waived) return 'WAIVED';
+  if (axis?.uploaded && axis.pending === 0 && axis.confirmed > 0) {
+    return 'COMPLETED';
+  }
+  if (axis?.uploaded && axis.pending > 0) return 'NEED_ACTION';
+  return 'NOT_STARTED';
+}
 
 export function taskStatusForMonth(
   taskId: MonthlyTaskId,
@@ -32,6 +51,7 @@ export function taskStatusForMonth(
   }
 
   const recon = summary.reconciliation;
+  const expense = summary.expenseOccurrence;
 
   switch (taskId) {
     case 'payroll_expense':
@@ -42,12 +62,12 @@ export function taskStatusForMonth(
       if (check === 'PENDING_REVIEW') return 'NEED_ACTION';
       return 'NOT_STARTED';
     }
-    case 'tax_invoice': {
-      const check = taxUploadCheckState(summary);
-      if (check === 'DONE') return 'COMPLETED';
-      if (check === 'PENDING_REVIEW') return 'NEED_ACTION';
-      return 'NOT_STARTED';
-    }
+    case 'card_sales_upload':
+      return waivableAxisStatus(expense?.cardSales);
+    case 'tax_invoice':
+      return waivableAxisStatus(expense?.taxInvoice);
+    case 'cash_receipt_purchase':
+      return waivableAxisStatus(expense?.cashReceiptPurchase);
     case 'bank_upload':
       if (!isBankUploadUnlocked(summary)) return 'LOCKED';
       if (
@@ -88,6 +108,8 @@ export function taskStatusLabel(status: TaskDisplayStatus): string {
       return '확인 필요';
     case 'COMPLETED':
       return '완료';
+    case 'WAIVED':
+      return '해당 없음';
     case 'LOCKED':
       return '대기';
     case 'DISABLED':

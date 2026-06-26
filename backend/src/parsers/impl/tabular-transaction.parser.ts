@@ -28,6 +28,7 @@ import {
 const AP_SOURCE_TYPES = new Set<TransactionSourceType>([
   TransactionSourceType.HOMETAX_EXCEL,
   TransactionSourceType.TAX_INVOICE,
+  TransactionSourceType.CASH_RECEIPT,
 ]);
 
 export interface TabularColumnMap {
