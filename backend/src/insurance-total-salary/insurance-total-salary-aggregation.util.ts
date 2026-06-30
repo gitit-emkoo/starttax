@@ -7,6 +7,10 @@ export type InsuranceTotalSalaryEmployeeRow = {
   monthCount: number;
   annualGrossSalary: number;
   isTerminated: boolean;
+  hiredAt: Date | null;
+  terminatedAt: Date | null;
+  /** 귀속연도 중 퇴사 — EDI 전보일 안내용 */
+  isMidYearResignation: boolean;
 };
 
 export type InsuranceTotalSalaryAggregation = {
@@ -43,7 +47,10 @@ export function aggregateInsuranceTotalSalaryFromSnapshots(input: {
     (m) => !filedSet.has(m),
   );
 
-  const byEmployee = new Map<string, InsuranceTotalSalaryEmployeeRow>();
+  const byEmployee = new Map<
+    string,
+    InsuranceTotalSalaryEmployeeRow & { terminatedAtRaw: Date | null }
+  >();
 
   for (const snap of input.snapshots) {
     if (!filedSet.has(snap.month)) continue;
@@ -60,6 +67,10 @@ export function aggregateInsuranceTotalSalaryFromSnapshots(input: {
           snap.employee,
           input.fiscalYear,
         ),
+        hiredAt: snap.employee.hiredAt,
+        terminatedAt: snap.employee.terminatedAt,
+        terminatedAtRaw: snap.employee.terminatedAt,
+        isMidYearResignation: false,
       });
       continue;
     }
@@ -70,11 +81,23 @@ export function aggregateInsuranceTotalSalaryFromSnapshots(input: {
       snap.employee,
       input.fiscalYear,
     );
+    if (snap.employee.terminatedAt) {
+      existing.terminatedAt = snap.employee.terminatedAt;
+      existing.terminatedAtRaw = snap.employee.terminatedAt;
+    }
+    if (snap.employee.hiredAt && !existing.hiredAt) {
+      existing.hiredAt = snap.employee.hiredAt;
+    }
   }
 
-  const employees = [...byEmployee.values()].sort((a, b) =>
-    a.payeeName.localeCompare(b.payeeName, 'ko'),
-  );
+  const employees = [...byEmployee.values()]
+    .map(({ terminatedAtRaw, ...row }) => ({
+      ...row,
+      isMidYearResignation:
+        terminatedAtRaw != null &&
+        terminatedAtRaw.getUTCFullYear() === input.fiscalYear,
+    }))
+    .sort((a, b) => a.payeeName.localeCompare(b.payeeName, 'ko'));
 
   const totalSalary = employees.reduce(
     (sum, row) => sum + row.annualGrossSalary,

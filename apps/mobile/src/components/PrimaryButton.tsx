@@ -12,7 +12,7 @@ import { colors, radius } from '@/theme/design';
 interface Props extends Omit<PressableProps, 'style'> {
   title: string;
   loading?: boolean;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'accent' | 'danger';
   style?: StyleProp<ViewStyle>;
 }
 
@@ -34,6 +34,8 @@ export function PrimaryButton({
         variant === 'primary' && pressed && !isDisabled && styles.primaryPressed,
         variant === 'secondary' && styles.secondary,
         variant === 'secondary' && pressed && !isDisabled && styles.secondaryPressed,
+        variant === 'accent' && styles.accent,
+        variant === 'accent' && pressed && !isDisabled && styles.accentPressed,
         variant === 'danger' && styles.danger,
         variant === 'danger' && pressed && !isDisabled && styles.dangerPressed,
         isDisabled && styles.disabled,
@@ -46,7 +48,9 @@ export function PrimaryButton({
               color:
                 variant === 'primary' || variant === 'danger'
                   ? 'rgba(255,255,255,0.25)'
-                  : 'rgba(37,99,235,0.2)',
+                  : variant === 'accent'
+                    ? 'rgba(124,92,246,0.2)'
+                    : 'rgba(37,99,235,0.2)',
             }
       }
       disabled={isDisabled}
@@ -55,7 +59,13 @@ export function PrimaryButton({
       {({ pressed }) =>
         loading ? (
           <ActivityIndicator
-            color={variant === 'secondary' ? colors.primary : colors.surface}
+            color={
+              variant === 'secondary'
+                ? colors.primary
+                : variant === 'accent'
+                  ? colors.accent
+                  : colors.surface
+            }
           />
         ) : (
           <Text
@@ -66,6 +76,11 @@ export function PrimaryButton({
                 pressed &&
                 !isDisabled &&
                 styles.secondaryLabelPressed,
+              variant === 'accent' && styles.accentLabel,
+              variant === 'accent' &&
+                pressed &&
+                !isDisabled &&
+                styles.accentLabelPressed,
               (variant === 'primary' || variant === 'danger') &&
                 pressed &&
                 !isDisabled &&
@@ -97,6 +112,8 @@ const styles = StyleSheet.create({
   },
   secondary: { backgroundColor: colors.background },
   secondaryPressed: { backgroundColor: colors.primarySoft },
+  accent: { backgroundColor: colors.accentSoft },
+  accentPressed: { backgroundColor: '#E4D9FF' },
   danger: { backgroundColor: colors.danger },
   dangerPressed: {
     backgroundColor: colors.danger,
@@ -108,4 +125,6 @@ const styles = StyleSheet.create({
   labelPressed: { opacity: 0.95 },
   secondaryLabel: { color: colors.text, fontWeight: '600' },
   secondaryLabelPressed: { color: colors.primary },
+  accentLabel: { color: colors.accent, fontWeight: '600' },
+  accentLabelPressed: { color: colors.accent, opacity: 0.85 },
 });

@@ -170,13 +170,28 @@ export class ClosingController {
     return { success: true, data, meta: {}, message: null };
   }
 
-  @Post('tax-invoice-waive')
-  async waiveTaxInvoice(
+  @Post('tax-invoice-purchase-waive')
+  async waiveTaxInvoicePurchase(
     @CorporationId() corporationId: string,
     @CurrentUser() user: AuthUser,
     @Query() query: MonthQueryDto,
   ) {
-    const data = await this.monthlyTaskWaive.waiveTaxInvoiceUpload(
+    const data = await this.monthlyTaskWaive.waiveTaxInvoicePurchaseUpload(
+      corporationId,
+      query.year,
+      query.month,
+      user.id,
+    );
+    return { success: true, data, meta: {}, message: null };
+  }
+
+  @Post('tax-invoice-sales-waive')
+  async waiveTaxInvoiceSales(
+    @CorporationId() corporationId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: MonthQueryDto,
+  ) {
+    const data = await this.monthlyTaskWaive.waiveTaxInvoiceSalesUpload(
       corporationId,
       query.year,
       query.month,

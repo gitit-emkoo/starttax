@@ -28,7 +28,7 @@ export function getBaseUrlForUpload(): string {
 }
 
 function getBaseUrl(): string {
-  const base = process.env.EXPO_PUBLIC_API_URL;
+  const base = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (!base) {
     throw new Error('EXPO_PUBLIC_API_URL 이 설정되지 않았습니다.');
   }

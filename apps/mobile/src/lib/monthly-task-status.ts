@@ -37,6 +37,32 @@ function waivableAxisStatus(
   return 'NOT_STARTED';
 }
 
+function taxInvoiceTaskStatus(
+  expense: ClosingMonthlySummaryData['expenseOccurrence'],
+): TaskDisplayStatus {
+  const purchase = expense?.taxInvoicePurchase;
+  const sales = expense?.taxInvoiceSales;
+  if (!purchase || !sales) return 'NOT_STARTED';
+
+  const purchaseStatus = waivableAxisStatus(purchase);
+  const salesStatus = waivableAxisStatus(sales);
+
+  if (purchaseStatus === 'WAIVED' && salesStatus === 'WAIVED') return 'WAIVED';
+  if (
+    (purchaseStatus === 'COMPLETED' || purchaseStatus === 'WAIVED') &&
+    (salesStatus === 'COMPLETED' || salesStatus === 'WAIVED')
+  ) {
+    return 'COMPLETED';
+  }
+  if (purchaseStatus === 'NEED_ACTION' || salesStatus === 'NEED_ACTION') {
+    return 'NEED_ACTION';
+  }
+  if (purchaseStatus !== 'NOT_STARTED' || salesStatus !== 'NOT_STARTED') {
+    return 'IN_PROGRESS';
+  }
+  return 'NOT_STARTED';
+}
+
 export function taskStatusForMonth(
   taskId: MonthlyTaskId,
   summary: ClosingMonthlySummaryData | undefined,
@@ -65,7 +91,7 @@ export function taskStatusForMonth(
     case 'card_sales_upload':
       return waivableAxisStatus(expense?.cardSales);
     case 'tax_invoice':
-      return waivableAxisStatus(expense?.taxInvoice);
+      return taxInvoiceTaskStatus(expense);
     case 'cash_receipt_purchase':
       return waivableAxisStatus(expense?.cashReceiptPurchase);
     case 'bank_upload':

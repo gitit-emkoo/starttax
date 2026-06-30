@@ -2,10 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import type {
   EmployedIncomeHometaxPayload,
   PaymentStatementFiling,
+  PaymentStatementHometaxFieldLine,
 } from '@/api/endpoints/payment-statement';
 import { SurfaceCard } from '@/components/SurfaceCard';
-import { formatAmount } from '@/lib/format';
-import { formatYearMonthIso } from '@/lib/month';
 import { colors, spacing } from '@/theme/design';
 
 function HometaxRow({
@@ -14,13 +13,7 @@ function HometaxRow({
   value,
   hint,
   emphasize,
-}: {
-  code: string;
-  label: string;
-  value: string;
-  hint?: string;
-  emphasize?: boolean;
-}) {
+}: PaymentStatementHometaxFieldLine & { emphasize?: boolean }) {
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
@@ -38,13 +31,24 @@ function HometaxRow({
 
 function isMoneyField(label: string): boolean {
   return (
-    label === '총급여' ||
-    label === '비과세' ||
-    label === '과세' ||
-    label === '소득세 등' ||
-    label === '지방소득세' ||
-    label.includes('합계') ||
-    label.includes('원천징수')
+    label.includes('급여') ||
+    label.includes('비과세') ||
+    label.includes('소득세') ||
+    label.includes('지방') ||
+    label.includes('차가감') ||
+    label.includes('합계')
+  );
+}
+
+function isInstructionOnlyField(
+  field: PaymentStatementHometaxFieldLine,
+  filed: boolean,
+): boolean {
+  if (!filed) return false;
+  return (
+    field.label === '주민등록번호' ||
+    field.label === '연말정산구분' ||
+    field.value.includes('홈택스')
   );
 }
 
@@ -59,102 +63,76 @@ export function EmployedIncomeHometaxReadyCard({
   payload,
   filed = false,
 }: Props) {
-  const setupLines = [
-    { code: '·', label: '(지급)명세서 선택', value: payload.formSelection },
-    {
-      code: '·',
-      label: '귀속연도',
-      value: payload.taxYearLabel,
-      hint: '홈택스 귀속연도 선택',
-    },
-    {
-      code: '·',
-      label: '합산 근거',
-      value: `FILED 급여대장 ${payload.filedMonthCount}개월`,
-    },
-  ];
+  const setupLines =
+    payload.setupLines.length > 0
+      ? payload.setupLines
+      : [
+          {
+            code: '·',
+            label: '(지급)명세서',
+            value: payload.formSelection,
+          },
+          { code: '·', label: '귀속년도', value: payload.taxYearLabel },
+        ];
 
   return (
     <>
       <SurfaceCard style={styles.card}>
-        {!filed ? (
-          <Text style={styles.sectionPath}>{payload.navPath}</Text>
-        ) : null}
         <Text style={styles.cardTitle}>
-          {filed ? '홈택스 입력값' : '신고 기본사항'}
+          {filed ? '홈택스 입력값' : payload.taxYearLabel}
         </Text>
-        {!filed ? <Text style={styles.hint}>{payload.guideMessage}</Text> : null}
+        {!filed ? (
+          <Text style={styles.hint}>{payload.guideMessage}</Text>
+        ) : null}
         {setupLines.map((line) => (
           <HometaxRow
             key={`${line.code}-${line.label}`}
-            code={line.code}
-            label={line.label}
-            value={line.value}
-            hint={filed ? undefined : line.hint}
+            {...line}
             emphasize={line.label.includes('명세서')}
           />
         ))}
-        <HometaxRow
-          code="·"
-          label="제출 시기(참고)"
-          value={payload.filingDueLabel}
-          hint={filed ? undefined : formatYearMonthIso(filing.filingYear, filing.filingMonth)}
-        />
         {!filed ? (
-          <Text style={styles.actionHint}>
-            신고 시즌에 홈택스에서 근로자별·합계 칸에 아래 값을 입력하세요.
+          <Text style={styles.meta}>
+            제출 시기 {payload.filingDueLabel} · FILED{' '}
+            {payload.filedMonthCount}개월 합산
           </Text>
-        ) : null}
+        ) : (
+          <Text style={styles.meta}>
+            신고 완료 · {filing.filedAt?.slice(0, 10) ?? '—'}
+          </Text>
+        )}
       </SurfaceCard>
 
       {payload.employeeBlocks.map((block, index) => (
         <SurfaceCard key={`${block.payeeName}-${index}`} style={styles.card}>
-          <Text style={styles.sectionPath}>
-            {filed
-              ? `근로자 ${index + 1}`
-              : `근로자별 내역 › ${index + 1}번`}
-          </Text>
           <Text style={styles.cardTitle}>
             {block.payeeName}
             {block.isRepresentative ? ' (대표)' : ''}
           </Text>
-          {block.fields.map((field) => (
-            <HometaxRow
-              key={`${field.code}-${field.label}`}
-              code={field.code}
-              label={field.label}
-              value={field.value}
-              hint={filed ? undefined : field.hint}
-              emphasize={isMoneyField(field.label)}
-            />
-          ))}
+          {!filed ? (
+            <Text style={styles.meta}>FILED {block.monthCount}개월 합산</Text>
+          ) : null}
+          {block.fields
+            .filter((field) => !isInstructionOnlyField(field, filed))
+            .map((field) => (
+              <HometaxRow
+                key={`${field.code}-${field.label}`}
+                {...field}
+                emphasize={isMoneyField(field.label)}
+              />
+            ))}
         </SurfaceCard>
       ))}
 
       <SurfaceCard style={styles.card}>
-        <Text style={styles.sectionPath}>{filed ? '합계' : '합계 확인'}</Text>
-        {!filed ? (
-          <Text style={styles.hint}>
-            홈택스 합계 칸이 아래와 같은지 확인하세요.
-          </Text>
-        ) : null}
+        <Text style={styles.cardTitle}>합계</Text>
         {payload.summaryLines.map((line) => (
           <HometaxRow
             key={`${line.code}-${line.label}`}
-            code={line.code}
-            label={line.label}
-            value={line.value}
-            hint={filed ? undefined : line.hint}
+            {...line}
             emphasize={isMoneyField(line.label)}
           />
         ))}
-        <HometaxRow
-          code="="
-          label="총 원천징수(참고)"
-          value={`${formatAmount(
-            Number(payload.withholdingTax) + Number(payload.totalLocalTax),
-          )}원`}
-        />
       </SurfaceCard>
 
       {!filed
@@ -171,19 +149,8 @@ export function EmployedIncomeHometaxReadyCard({
 const styles = StyleSheet.create({
   card: { gap: 8 },
   cardTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  sectionPath: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  hint: { fontSize: 13, color: colors.textMuted, lineHeight: 19 },
-  actionHint: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
-    marginTop: 6,
-    lineHeight: 19,
-  },
+  hint: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
+  meta: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   footnote: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
   row: {
     flexDirection: 'row',

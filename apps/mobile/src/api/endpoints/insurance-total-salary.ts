@@ -14,6 +14,9 @@ export type InsuranceTotalSalaryEmployeeRow = {
   monthCount: number;
   annualGrossSalary: number;
   isTerminated: boolean;
+  hiredAt?: string | null;
+  terminatedAt?: string | null;
+  isMidYearResignation?: boolean;
 };
 
 export type InsuranceTotalSalaryAggregation = {
@@ -45,13 +48,13 @@ export type InsuranceTotalSalaryEdiPayload = {
   filingMonth: number;
   fiscalYearLabel: string;
   filingDueLabel: string;
-  navPath: string;
   formSelection: string;
   totalSalary: string;
   dailyWorkerTotal: string;
   under60HourTotal: string;
   employeeCount: number;
   filedMonthCount: number;
+  setupLines: InsuranceTotalSalaryEdiFieldLine[];
   employeeBlocks: InsuranceTotalSalaryEdiEmployeeBlock[];
   summaryLines: InsuranceTotalSalaryEdiFieldLine[];
   footnotes: string[];

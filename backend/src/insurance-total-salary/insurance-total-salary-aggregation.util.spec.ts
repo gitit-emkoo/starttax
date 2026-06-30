@@ -5,6 +5,7 @@ describe('aggregateInsuranceTotalSalaryFromSnapshots', () => {
     id: 'emp-1',
     name: '홍길동',
     isRepresentative: false,
+    hiredAt: new Date('2024-01-01'),
     terminatedAt: new Date('2025-06-30'),
   };
 
@@ -40,6 +41,7 @@ describe('aggregateInsuranceTotalSalaryFromSnapshots', () => {
       monthCount: 2,
       annualGrossSalary: 6_100_000,
       isTerminated: true,
+      isMidYearResignation: true,
     });
     expect(result.totals.totalSalary).toBe(6_100_000);
     expect(result.missingMonths).toContain(3);

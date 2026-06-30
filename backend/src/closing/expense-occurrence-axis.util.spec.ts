@@ -5,7 +5,7 @@ import {
 } from './expense-occurrence-axis.util';
 
 describe('buildExpenseOccurrenceSummary', () => {
-  it('unlocks bank when card and tax axes are fully confirmed', () => {
+  it('unlocks bank when card and both tax legs are fully confirmed', () => {
     const summary = buildExpenseOccurrenceSummary([
       {
         sourceType: TransactionSourceType.CARD_CSV,
@@ -14,13 +14,39 @@ describe('buildExpenseOccurrenceSummary', () => {
       {
         sourceType: TransactionSourceType.TAX_INVOICE,
         status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'PURCHASE',
+      },
+      {
+        sourceType: TransactionSourceType.HOMETAX_EXCEL,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'SALES',
       },
     ]);
     expect(summary.cardAxisReady).toBe(true);
     expect(summary.taxAxisReady).toBe(true);
+    expect(summary.taxInvoicePurchase.confirmed).toBe(1);
+    expect(summary.taxInvoiceSales.confirmed).toBe(1);
     expect(summary.bankUploadUnlocked).toBe(true);
     expect(summary.bankAxisReady).toBe(false);
     expect(summary.monthExpenseFlowReady).toBe(false);
+  });
+
+  it('blocks tax axis when only purchase is confirmed', () => {
+    const summary = buildExpenseOccurrenceSummary([
+      {
+        sourceType: TransactionSourceType.CARD_CSV,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+      },
+      {
+        sourceType: TransactionSourceType.TAX_INVOICE,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'PURCHASE',
+      },
+    ]);
+    expect(summary.taxInvoicePurchase.confirmed).toBe(1);
+    expect(summary.taxInvoiceSales.confirmed).toBe(0);
+    expect(summary.taxAxisReady).toBe(false);
+    expect(summary.bankUploadUnlocked).toBe(false);
   });
 
   it('marks month flow ready when card, tax, and bank are present', () => {
@@ -32,6 +58,12 @@ describe('buildExpenseOccurrenceSummary', () => {
       {
         sourceType: TransactionSourceType.TAX_INVOICE,
         status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'PURCHASE',
+      },
+      {
+        sourceType: TransactionSourceType.HOMETAX_EXCEL,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'SALES',
       },
       {
         sourceType: TransactionSourceType.BANK_CSV,
@@ -51,6 +83,12 @@ describe('buildExpenseOccurrenceSummary', () => {
       {
         sourceType: TransactionSourceType.HOMETAX_EXCEL,
         status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'PURCHASE',
+      },
+      {
+        sourceType: TransactionSourceType.HOMETAX_EXCEL,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'SALES',
       },
     ]);
     expect(summary.cardAxisReady).toBe(false);
@@ -67,6 +105,12 @@ describe('buildExpenseOccurrenceSummary', () => {
       {
         sourceType: TransactionSourceType.TAX_INVOICE,
         status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'PURCHASE',
+      },
+      {
+        sourceType: TransactionSourceType.HOMETAX_EXCEL,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: 'SALES',
       },
     ]);
     const blocked = applyPayrollExpenseGate(base, {
@@ -95,7 +139,7 @@ describe('buildExpenseOccurrenceSummary', () => {
     expect(summary.cardSales.uploaded).toBe(false);
   });
 
-  it('unlocks tax axis when tax invoice waived without upload', () => {
+  it('unlocks tax axis when both tax invoice legs are waived', () => {
     const summary = buildExpenseOccurrenceSummary(
       [
         {
@@ -103,11 +147,30 @@ describe('buildExpenseOccurrenceSummary', () => {
           status: TransactionStatus.ACCOUNTING_CONFIRMED,
         },
       ],
-      { taxInvoiceWaived: true },
+      { taxInvoicePurchaseWaived: true, taxInvoiceSalesWaived: true },
     );
     expect(summary.taxAxisReady).toBe(true);
-    expect(summary.taxInvoice.waived).toBe(true);
+    expect(summary.taxInvoicePurchase.waived).toBe(true);
+    expect(summary.taxInvoiceSales.waived).toBe(true);
     expect(summary.bankUploadUnlocked).toBe(true);
+  });
+
+  it('unlocks tax axis when purchase uploaded and sales waived', () => {
+    const summary = buildExpenseOccurrenceSummary(
+      [
+        {
+          sourceType: TransactionSourceType.CARD_CSV,
+          status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        },
+        {
+          sourceType: TransactionSourceType.TAX_INVOICE,
+          status: TransactionStatus.ACCOUNTING_CONFIRMED,
+          taxInvoiceDirection: 'PURCHASE',
+        },
+      ],
+      { taxInvoiceSalesWaived: true },
+    );
+    expect(summary.taxAxisReady).toBe(true);
   });
 
   it('tracks cash receipt purchase axis separately from card', () => {
@@ -142,5 +205,17 @@ describe('buildExpenseOccurrenceSummary', () => {
     ]);
     expect(summary.cardSalesAxisReady).toBe(true);
     expect(summary.cardSales.confirmed).toBe(1);
+  });
+
+  it('treats missing direction as purchase', () => {
+    const summary = buildExpenseOccurrenceSummary([
+      {
+        sourceType: TransactionSourceType.HOMETAX_EXCEL,
+        status: TransactionStatus.ACCOUNTING_CONFIRMED,
+        taxInvoiceDirection: null,
+      },
+    ]);
+    expect(summary.taxInvoicePurchase.confirmed).toBe(1);
+    expect(summary.taxInvoiceSales.confirmed).toBe(0);
   });
 });

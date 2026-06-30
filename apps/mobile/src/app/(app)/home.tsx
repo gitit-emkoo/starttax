@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from '@react-navigation/native';
 import { Stack, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +29,9 @@ import { getInsuranceTotalSalary } from '@/api/endpoints/insurance-total-salary'
 import { PAYROLL_SECTION_COPY } from '@/constants/payrollSection';
 import { freelancerPaymentRowSubtitle } from '@/lib/freelancer-payment-display';
 import { FilingObligationRow } from '@/components/FilingObligationRow';
+import { PayrollSectionFlowGuideSheet } from '@/components/PayrollSectionFlowGuideSheet';
+import { FilingSectionFlowGuideSheet } from '@/components/FilingSectionFlowGuideSheet';
+import { MonthlyTasksFlowGuideSheet } from '@/components/MonthlyTasksFlowGuideSheet';
 import { MonthlyTaskRow } from '@/components/MonthlyTaskRow';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { SurfaceCard } from '@/components/SurfaceCard';
@@ -38,7 +42,6 @@ import {
 import { resolveSeasonalFilingObligations, employedIncomeTaxYearForFilingSeason } from '@/lib/filing-calendar';
 import {
   LEDGER_MONTHLY_TASKS,
-  MONTHLY_FLOW_GUIDE_MESSAGE,
   type MonthlyTaskDef,
   type MonthlyTaskRoute,
 } from '@/constants/monthlyTasks';
@@ -92,7 +95,9 @@ function navigateTask(router: ReturnType<typeof useRouter>, route: MonthlyTaskRo
 export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [flowGuideDismissed, setFlowGuideDismissed] = useState(false);
+  const [monthlyFlowGuideOpen, setMonthlyFlowGuideOpen] = useState(false);
+  const [filingFlowGuideOpen, setFilingFlowGuideOpen] = useState(false);
+  const [payrollFlowGuideOpen, setPayrollFlowGuideOpen] = useState(false);
   const companyName = useSessionStore((s) => s.companyName);
   const corporationId = useSessionStore((s) => s.corporationId);
   const dismissedPaymentSetupPrompts = useSessionStore(
@@ -450,13 +455,6 @@ export default function HomeScreen() {
         key={task.id}
         order={task.order}
         title={task.title}
-        subtitle={
-          status === 'LOCKED'
-            ? '원천세 신고 완료 후 이용 가능'
-            : status === 'COMPLETED'
-              ? '발생전표 확정 완료'
-              : task.subtitle
-        }
         status={status}
         onPress={() => router.push('/payroll/expense' as '/closing')}
       />
@@ -507,36 +505,6 @@ export default function HomeScreen() {
     const showBankLockedHint =
       task.id === 'bank_upload' && status === 'LOCKED' && !monthClosed;
 
-    let subtitle = task.subtitle;
-    if (showClosedUploadHint) {
-      subtitle = '마감된 달입니다. 수정하려면 마감을 먼저 취소해 주세요';
-    } else if (task.id === 'bank_upload' && status === 'LOCKED') {
-      subtitle =
-        bankUploadLockReason(summary) === 'payroll_expense'
-          ? '급여 발생전표 확정 후 이용할 수 있어요'
-          : '카드·세금계산서 회계확정 후 이용할 수 있어요';
-    } else if (
-      status === 'NEED_ACTION' &&
-      (task.id === 'card_upload' ||
-        task.id === 'tax_invoice' ||
-        task.id === 'cash_receipt_purchase')
-    ) {
-      subtitle = '검토·회계확정이 필요해요';
-    } else if (task.id === 'card_sales_upload' && status === 'WAIVED') {
-      subtitle = '이번 달 카드·현금 매출 없음으로 처리했어요';
-    } else if (task.id === 'tax_invoice' && status === 'WAIVED') {
-      subtitle = '이번 달 세금계산서 없음으로 처리했어요';
-    } else if (task.id === 'cash_receipt_purchase' && status === 'WAIVED') {
-      subtitle = '이번 달 현금영수증 매입 없음으로 처리했어요';
-    } else if (
-      monthClosed &&
-      (task.id === 'card_sales_upload' ||
-        task.id === 'cash_receipt_purchase') &&
-      status === 'NOT_STARTED'
-    ) {
-      subtitle = '마감된 달입니다. 수정하려면 마감을 먼저 취소해 주세요';
-    }
-
     function handleTaskPress() {
       if (showClosedUploadHint) {
         Alert.alert(
@@ -557,7 +525,6 @@ export default function HomeScreen() {
         key={task.id}
         order={task.order}
         title={task.title}
-        subtitle={subtitle}
         status={status}
         uploadCheck={uploadCheckStateForTask(task.id, summary)}
         onPress={
@@ -590,10 +557,24 @@ export default function HomeScreen() {
 
       {filingItems.length > 0 ? (
         <SurfaceCard style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>신고</Text>
-          <Text style={styles.sectionSubtitle}>
-            이번 달 신고 항목 — 장부·급여 정리 후 신고값·입력 안내
-          </Text>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>신고</Text>
+              <Pressable
+                hitSlop={10}
+                onPress={() => setFilingFlowGuideOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="신고 사용 안내"
+                style={styles.sectionInfoButton}
+              >
+                <Ionicons
+                  name="information-circle-outline"
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
+          </View>
           <View style={styles.taskList}>{filingItems.map(renderFiling)}</View>
         </SurfaceCard>
       ) : null}
@@ -620,21 +601,24 @@ export default function HomeScreen() {
 
       <SurfaceCard style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>이번 달 할 일</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>이번 달 할 일</Text>
+            <Pressable
+              hitSlop={10}
+              onPress={() => setMonthlyFlowGuideOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="할 일 순서 안내"
+              style={styles.sectionInfoButton}
+            >
+              <Ionicons
+                name="information-circle-outline"
+                size={20}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          </View>
           <Text style={styles.ledgerMonth}>{ledgerMonthLabel}</Text>
         </View>
-        <Text style={styles.sectionSubtitle}>
-          카드·세금계산서 → 급여 비용처리 → 통장(상계) → 마감
-        </Text>
-        {!flowGuideDismissed ? (
-          <Pressable
-            style={styles.flowGuide}
-            onPress={() => setFlowGuideDismissed(true)}
-          >
-            <Text style={styles.flowGuideText}>{MONTHLY_FLOW_GUIDE_MESSAGE}</Text>
-            <Text style={styles.flowGuideDismiss}>확인</Text>
-          </Pressable>
-        ) : null}
         <View style={styles.taskList}>
           {LEDGER_MONTHLY_TASKS.map(renderTask)}
         </View>
@@ -659,8 +643,22 @@ export default function HomeScreen() {
       </SurfaceCard>
 
       <SurfaceCard style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>{PAYROLL_SECTION_COPY.title}</Text>
-        <Text style={styles.sectionSubtitle}>{PAYROLL_SECTION_COPY.subtitle}</Text>
+        <View style={styles.sectionTitleRow}>
+          <Text style={styles.sectionTitle}>{PAYROLL_SECTION_COPY.title}</Text>
+          <Pressable
+            hitSlop={10}
+            onPress={() => setPayrollFlowGuideOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="급여 사용 안내"
+            style={styles.sectionInfoButton}
+          >
+            <Ionicons
+              name="information-circle-outline"
+              size={20}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
         <View style={styles.taskList}>
           {renderPayrollSectionRow(
             PAYROLL_SECTION_COPY.setupRowTitle,
@@ -708,6 +706,18 @@ export default function HomeScreen() {
         />
         <PrimaryButton title="로그아웃" variant="danger" onPress={logout} />
       </SurfaceCard>
+      <MonthlyTasksFlowGuideSheet
+        visible={monthlyFlowGuideOpen}
+        onClose={() => setMonthlyFlowGuideOpen(false)}
+      />
+      <FilingSectionFlowGuideSheet
+        visible={filingFlowGuideOpen}
+        onClose={() => setFilingFlowGuideOpen(false)}
+      />
+      <PayrollSectionFlowGuideSheet
+        visible={payrollFlowGuideOpen}
+        onClose={() => setPayrollFlowGuideOpen(false)}
+      />
       </ScrollView>
     </>
   );
@@ -754,6 +764,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
   },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  sectionInfoButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   ledgerMonth: {
     fontSize: 14,
     fontWeight: '600',
@@ -764,23 +786,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: 10,
     lineHeight: 18,
-  },
-  flowGuide: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
-  },
-  flowGuideText: {
-    fontSize: 13,
-    color: colors.text,
-    lineHeight: 18,
-  },
-  flowGuideDismiss: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-    marginTop: 8,
   },
   taskList: { gap: 4 },
   payrollRow: {

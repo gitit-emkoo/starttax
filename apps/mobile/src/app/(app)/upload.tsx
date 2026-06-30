@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SurfaceCard } from '@/components/SurfaceCard';
 import { colors, spacing } from '@/theme/design';
-import { getClosingMonthlySummary, postCardSalesWaive, postCashReceiptPurchaseWaive, postTaxInvoiceWaive } from '@/api/endpoints/closing';
+import {
+  getClosingMonthlySummary,
+  postCardSalesWaive,
+  postCashReceiptPurchaseWaive,
+  postTaxInvoicePurchaseWaive,
+  postTaxInvoiceSalesWaive,
+} from '@/api/endpoints/closing';
 import { getPaymentSetup } from '@/api/endpoints/payment-setup';
 import { uploadTransactionFile } from '@/api/endpoints/uploads';
 import type { UploadType } from '@/api/types';
@@ -18,13 +24,17 @@ import { useSessionStore } from '@/stores/session.store';
 
 type TaxFlow = 'purchase' | 'sales';
 
-const UPLOAD_TYPE_LABEL: Record<UploadType, string> = {
-  CARD_CSV: '카드 CSV',
-  BANK_CSV: '은행 CSV',
-  HOMETAX_EXCEL: '홈택스 Excel',
-  HOMETAX_CARD_SALES: '홈택스 카드매출',
-  TAX_INVOICE: '세금계산서',
-  CASH_RECEIPT: '홈택스 현금영수증 매입',
+type PickedFile = {
+  uri: string;
+  name: string;
+  mimeType: string | null;
+};
+
+type WaivableAxis = {
+  uploaded: boolean;
+  pending: number;
+  confirmed: number;
+  waived: boolean;
 };
 
 const FOCUSED_UPLOAD_GROUPS: Array<{
@@ -66,6 +76,29 @@ const FOCUSED_UPLOAD_GROUPS: Array<{
     uploadType: 'BANK_CSV',
   },
 ];
+
+const TAX_INVOICE_LEG_WAIVE = {
+  purchase: {
+    title: '매입 세금계산서 없음',
+    message: (m: string) =>
+      `${m} 수취한 매입 세금계산서가 없나요?\n\n확인하면 매입 쪽 할일을 「없음」으로 처리합니다. 나중에 자료가 생기면 마감 취소 후 업로드할 수 있어요.`,
+    button: '이번 달 매입 세금계산서 없음',
+    waivedTitle: (m: string) => `${m} 매입 세금계산서 없음`,
+    waivedHint:
+      '이번 달 매입 세금계산서가 없는 것으로 기록됐습니다. 매출 쪽은 아래에서 이어서 처리해 주세요.',
+    mutate: postTaxInvoicePurchaseWaive,
+  },
+  sales: {
+    title: '매출 세금계산서 없음',
+    message: (m: string) =>
+      `${m} 발급한 매출 세금계산서가 없나요?\n\n확인하면 매출 쪽 할일을 「없음」으로 처리합니다. 나중에 자료가 생기면 마감 취소 후 업로드할 수 있어요.`,
+    button: '이번 달 매출 세금계산서 없음',
+    waivedTitle: (m: string) => `${m} 매출 세금계산서 없음`,
+    waivedHint:
+      '이번 달 매출 세금계산서가 없는 것으로 기록됐습니다. 매입 쪽은 위에서 이어서 처리해 주세요.',
+    mutate: postTaxInvoiceSalesWaive,
+  },
+} as const;
 
 function parseUploadType(value: string | string[] | undefined): UploadType | null {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -121,10 +154,10 @@ function screenTitle(uploadType: UploadType, taxFlow: TaxFlow | null): string {
   return '거래 업로드';
 }
 
-type WaiveKind = 'card_sales' | 'tax_invoice' | 'cash_receipt_purchase';
+type SimpleWaiveKind = 'card_sales' | 'cash_receipt_purchase';
 
-const WAIVE_CONFIG: Record<
-  WaiveKind,
+const SIMPLE_WAIVE_CONFIG: Record<
+  SimpleWaiveKind,
   {
     title: string;
     message: (monthLabel: string) => string;
@@ -144,16 +177,6 @@ const WAIVE_CONFIG: Record<
       'B2C 매출이 없는 것으로 기록됐습니다. 나중에 자료가 생기면 마감 취소 후 업로드할 수 있어요.',
     mutate: postCardSalesWaive,
   },
-  tax_invoice: {
-    title: '세금계산서 없음',
-    message: (m) =>
-      `${m} 발급·수취한 세금계산서가 없나요?\n\n확인하면 이번 달 할일에서 「해당 없음」으로 처리됩니다. 나중에 자료가 생기면 마감 취소 후 업로드할 수 있어요.`,
-    button: '이번 달 세금계산서 없음',
-    waivedTitle: (m) => `${m} 세금계산서 없음으로 처리했어요`,
-    waivedHint:
-      '세금계산서 거래가 없는 것으로 기록됐습니다. 나중에 자료가 생기면 마감 취소 후 업로드할 수 있어요.',
-    mutate: postTaxInvoiceWaive,
-  },
   cash_receipt_purchase: {
     title: '현금영수증 매입 없음',
     message: (m) =>
@@ -166,6 +189,144 @@ const WAIVE_CONFIG: Record<
   },
 };
 
+function TaxInvoiceLegUploadCard({
+  leg,
+  sectionTitle,
+  guide,
+  axis,
+  year,
+  month,
+  monthLabel,
+  isMonthClosed,
+}: {
+  leg: TaxFlow;
+  sectionTitle: string;
+  guide: string;
+  axis: WaivableAxis | undefined;
+  year: number;
+  month: number;
+  monthLabel: string;
+  isMonthClosed: boolean;
+}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [file, setFile] = useState<PickedFile | null>(null);
+  const waived = axis?.waived === true;
+  const waiveConfig = TAX_INVOICE_LEG_WAIVE[leg];
+
+  const uploadMutation = useMutation({
+    mutationFn: () => {
+      if (!file) throw new Error('파일을 선택해주세요.');
+      return uploadTransactionFile('HOMETAX_EXCEL', file, {
+        taxInvoiceDirection: leg === 'sales' ? 'SALES' : 'PURCHASE',
+      });
+    },
+    onSuccess: (data) => {
+      router.push({
+        pathname: '/(app)/upload/job/[jobId]',
+        params: {
+          jobId: data.jobId,
+          taxFlow: leg,
+        },
+      });
+    },
+  });
+
+  const waiveMutation = useMutation({
+    mutationFn: () => waiveConfig.mutate(year, month),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.closingSummary(year, month),
+      });
+    },
+  });
+
+  function confirmWaive() {
+    Alert.alert(waiveConfig.title, waiveConfig.message(monthLabel), [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '없음으로 처리',
+        onPress: () => waiveMutation.mutate(),
+      },
+    ]);
+  }
+
+  async function pickFile() {
+    if (isMonthClosed || waived) return;
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    setFile({
+      uri: asset.uri,
+      name: asset.name,
+      mimeType: asset.mimeType ?? null,
+    });
+  }
+
+  if (waived) {
+    return (
+      <SurfaceCard compact style={styles.waivedCard}>
+        <Text style={styles.waivedBadge}>해당 없음</Text>
+        <Text style={styles.sectionTitle}>{sectionTitle}</Text>
+        <Text style={styles.waivedTitle}>
+          {waiveConfig.waivedTitle(monthLabel)}
+        </Text>
+        <Text style={styles.waivedHint}>{waiveConfig.waivedHint}</Text>
+      </SurfaceCard>
+    );
+  }
+
+  const legStatus =
+    axis?.uploaded && axis.pending === 0 && axis.confirmed > 0
+      ? '완료'
+      : axis?.uploaded && axis.pending > 0
+        ? '확인 필요'
+        : null;
+
+  return (
+    <SurfaceCard compact style={styles.sectionCard}>
+      <Text style={styles.sectionTitle}>{sectionTitle}</Text>
+      <Text style={styles.flowHint}>{guide}</Text>
+      {legStatus ? (
+        <Text style={styles.legStatus}>상태: {legStatus}</Text>
+      ) : null}
+
+      <PrimaryButton
+        title="파일 선택"
+        disabled={isMonthClosed}
+        onPress={pickFile}
+      />
+      {file ? (
+        <Text style={styles.fileName}>{file.name}</Text>
+      ) : (
+        <Text style={styles.hint}>CSV / Excel 파일</Text>
+      )}
+
+      <ErrorBanner error={uploadMutation.error} />
+      <PrimaryButton
+        title="업로드"
+        loading={uploadMutation.isPending}
+        disabled={isMonthClosed || !file}
+        onPress={() => uploadMutation.mutate()}
+      />
+
+      {!isMonthClosed ? (
+        <>
+          <PrimaryButton
+            title={waiveConfig.button}
+            variant="accent"
+            loading={waiveMutation.isPending}
+            onPress={confirmWaive}
+          />
+          <ErrorBanner error={waiveMutation.error} />
+        </>
+      ) : null}
+    </SurfaceCard>
+  );
+}
+
 export default function UploadScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -177,9 +338,9 @@ export default function UploadScreen() {
 
   const paramUploadType = parseUploadType(params.uploadType);
   const paramTaxFlow = parseTaxFlow(params.taxFlow);
-  const isTaxInvoiceEntry =
+  const isTaxInvoiceHub =
     paramUploadType === 'HOMETAX_EXCEL' && paramTaxFlow === null;
-  const focusedMode = paramUploadType !== null && !isTaxInvoiceEntry;
+  const focusedMode = paramUploadType !== null && !isTaxInvoiceHub;
 
   const [uploadType, setUploadType] = useState<UploadType>(
     paramUploadType ?? 'CARD_CSV',
@@ -187,11 +348,7 @@ export default function UploadScreen() {
   const [taxFlow, setTaxFlow] = useState<TaxFlow | null>(paramTaxFlow);
   const [bankAccountId, setBankAccountId] = useState<string | null>(null);
   const [paymentCardId, setPaymentCardId] = useState<string | null>(null);
-  const [file, setFile] = useState<{
-    uri: string;
-    name: string;
-    mimeType: string | null;
-  } | null>(null);
+  const [file, setFile] = useState<PickedFile | null>(null);
 
   const { year, month } = useMemo(() => currentYearMonth(), []);
 
@@ -204,7 +361,6 @@ export default function UploadScreen() {
   const isCardUpload = uploadType === 'CARD_CSV';
   const isCardSalesUpload = uploadType === 'HOMETAX_CARD_SALES';
   const isCashReceiptUpload = uploadType === 'CASH_RECEIPT';
-  const isTaxInvoiceHub = isTaxInvoiceEntry;
   const needsPaymentSetup = (isBankUpload || isCardUpload) && !!corporationId;
 
   const paymentSetupQuery = useQuery({
@@ -220,29 +376,33 @@ export default function UploadScreen() {
   });
 
   const summary = summaryQuery.data;
+  const focusedTaxLeg =
+    uploadType === 'HOMETAX_EXCEL' && taxFlow ? taxFlow : null;
+  const focusedTaxLegWaived =
+    focusedTaxLeg === 'purchase'
+      ? summary?.expenseOccurrence?.taxInvoicePurchase?.waived === true
+      : focusedTaxLeg === 'sales'
+        ? summary?.expenseOccurrence?.taxInvoiceSales?.waived === true
+        : false;
   const isMonthClosed = summary?.isMonthClosed === true;
   const cardSalesWaived =
     summary?.expenseOccurrence?.cardSales?.waived === true;
-  const taxInvoiceWaived =
-    summary?.expenseOccurrence?.taxInvoice?.waived === true;
   const cashReceiptPurchaseWaived =
     summary?.expenseOccurrence?.cashReceiptPurchase?.waived === true;
-  const activeWaiveKind: WaiveKind | null = isCardSalesUpload
+  const activeSimpleWaiveKind: SimpleWaiveKind | null = isCardSalesUpload
     ? 'card_sales'
-    : isTaxInvoiceHub
-      ? 'tax_invoice'
-      : isCashReceiptUpload
-        ? 'cash_receipt_purchase'
-        : null;
-  const isWaived =
-    (activeWaiveKind === 'card_sales' && cardSalesWaived) ||
-    (activeWaiveKind === 'tax_invoice' && taxInvoiceWaived) ||
-    (activeWaiveKind === 'cash_receipt_purchase' && cashReceiptPurchaseWaived);
+    : isCashReceiptUpload
+      ? 'cash_receipt_purchase'
+      : null;
+  const isSimpleWaived =
+    (activeSimpleWaiveKind === 'card_sales' && cardSalesWaived) ||
+    (activeSimpleWaiveKind === 'cash_receipt_purchase' &&
+      cashReceiptPurchaseWaived);
   const isBankUploadLocked =
     isBankUpload && summary != null && !isBankUploadUnlocked(summary);
   const isUploadBlocked = isMonthClosed || isBankUploadLocked;
   const isWaivableUploadBlocked =
-    activeWaiveKind != null && (isMonthClosed || isWaived);
+    activeSimpleWaiveKind != null && (isMonthClosed || isSimpleWaived);
   const ledgerMonthLabel = formatMonthLabel(year, month);
 
   const activeBanks =
@@ -321,7 +481,8 @@ export default function UploadScreen() {
   });
 
   const waiveMutation = useMutation({
-    mutationFn: (kind: WaiveKind) => WAIVE_CONFIG[kind].mutate(year, month),
+    mutationFn: (kind: SimpleWaiveKind) =>
+      SIMPLE_WAIVE_CONFIG[kind].mutate(year, month),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.closingSummary(year, month),
@@ -330,8 +491,33 @@ export default function UploadScreen() {
     },
   });
 
-  function confirmWaive(kind: WaiveKind) {
-    const config = WAIVE_CONFIG[kind];
+  const focusedTaxWaiveMutation = useMutation({
+    mutationFn: () => {
+      if (focusedTaxLeg === 'sales') return postTaxInvoiceSalesWaive(year, month);
+      return postTaxInvoicePurchaseWaive(year, month);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.closingSummary(year, month),
+      });
+      router.back();
+    },
+  });
+
+  function confirmFocusedTaxWaive() {
+    if (!focusedTaxLeg) return;
+    const config = TAX_INVOICE_LEG_WAIVE[focusedTaxLeg];
+    Alert.alert(config.title, config.message(ledgerMonthLabel), [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '없음으로 처리',
+        onPress: () => focusedTaxWaiveMutation.mutate(),
+      },
+    ]);
+  }
+
+  function confirmSimpleWaive(kind: SimpleWaiveKind) {
+    const config = SIMPLE_WAIVE_CONFIG[kind];
     Alert.alert(config.title, config.message(ledgerMonthLabel), [
       { text: '취소', style: 'cancel' },
       {
@@ -355,10 +541,7 @@ export default function UploadScreen() {
     });
   }
 
-  function selectGroup(
-    nextType: UploadType,
-    nextTaxFlow?: TaxFlow,
-  ) {
+  function selectGroup(nextType: UploadType, nextTaxFlow?: TaxFlow) {
     setUploadType(nextType);
     setTaxFlow(nextTaxFlow ?? null);
     setFile(null);
@@ -379,240 +562,281 @@ export default function UploadScreen() {
   const title = screenTitle(uploadType, taxFlow);
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{title}</Text>
-
-      {isMonthClosed ? (
-        <ErrorBanner
-          message={`${ledgerMonthLabel} 장부가 마감되었습니다. 추가 업로드는 마감 취소 후 가능합니다.`}
-        />
-      ) : isBankUploadLocked ? (
-        <ErrorBanner message={bankUploadLockMessage(summary)} />
-      ) : null}
-
-      {uploadType === 'HOMETAX_EXCEL' && taxFlow ? (
-        <SurfaceCard compact style={styles.hintCard}>
-          <Text style={styles.flowHint}>
-            {taxFlow === 'purchase'
-              ? '홈택스에서 받은 매입 세금계산서 Excel을 올려주세요.'
-              : '홈택스에서 받은 매출 세금계산서 Excel을 올려주세요.'}
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {isTaxInvoiceHub && !taxInvoiceWaived ? (
-        <SurfaceCard compact style={styles.hintCard}>
-          <Text style={styles.flowHint}>
-            홈택스에서 받은 매입·매출 세금계산서 Excel을 올려주세요. 이번 달
-            거래가 없으면 아래 「없음」으로 처리하세요.
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {isCashReceiptUpload && !cashReceiptPurchaseWaived ? (
-        <SurfaceCard compact style={styles.hintCard}>
-          <Text style={styles.flowHint}>
-            홈택스 → 조회/발급 → 「현금영수증」 매입 내역 Excel을 올려주세요.
-            이번 달 현금 지출이 없으면 아래 「없음」으로 처리하세요.
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {isCardSalesUpload && !cardSalesWaived ? (
-        <SurfaceCard compact style={styles.hintCard}>
-          <Text style={styles.flowHint}>
-            홈택스 → 조회/발급 → 「신용카드·현금영수증 매출」에서 받은 Excel을
-            올려주세요. B2C 매출이 없으면 아래 「없음」으로 처리하세요.
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {activeWaiveKind && isWaived ? (
-        <SurfaceCard compact style={styles.waivedCard}>
-          <Text style={styles.waivedBadge}>해당 없음</Text>
-          <Text style={styles.waivedTitle}>
-            {WAIVE_CONFIG[activeWaiveKind].waivedTitle(ledgerMonthLabel)}
-          </Text>
-          <Text style={styles.waivedHint}>
-            {WAIVE_CONFIG[activeWaiveKind].waivedHint}
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {showBankOrderHint ? (
-        <SurfaceCard compact style={styles.warnCard}>
-          <Text style={styles.orderHint}>
-            카드·세금계산서를 먼저 올린 뒤 통장을 업로드하면 상계가 수월합니다.
-          </Text>
-        </SurfaceCard>
-      ) : null}
-
-      {isWaived ? null : (
-      <SurfaceCard compact>
-        {!focusedMode ? (
-          <>
-            <Text style={styles.label}>업로드 종류</Text>
-            {(isTaxInvoiceEntry
-              ? FOCUSED_UPLOAD_GROUPS.filter(
-                  (group) =>
-                    group.uploadType === 'HOMETAX_EXCEL' &&
-                    (group.taxFlow === 'purchase' || group.taxFlow === 'sales'),
-                )
-              : FOCUSED_UPLOAD_GROUPS
-            ).map((group) => {
-              const active =
-                uploadType === group.uploadType &&
-                (group.taxFlow ?? null) === taxFlow;
-              return (
-                <Pressable
-                  key={`${group.uploadType}-${group.taxFlow ?? 'default'}`}
-                  style={({ pressed }) => [
-                    styles.option,
-                    active && styles.optionActive,
-                    pressed && styles.optionPressed,
-                  ]}
-                  onPress={() => selectGroup(group.uploadType, group.taxFlow)}
-                >
-                  <Text
-                    style={[
-                      styles.optionTitle,
-                      active && styles.optionTitleActive,
-                    ]}
-                  >
-                    {group.title}
-                  </Text>
-                  <Text style={styles.optionHint}>{group.hint}</Text>
-                </Pressable>
-              );
-            })}
-          </>
-        ) : (
-          <Text style={styles.selectedType}>
-            {UPLOAD_TYPE_LABEL[uploadType]}
-            {taxFlow === 'purchase'
-              ? ' · 매입'
-              : taxFlow === 'sales'
-                ? ' · 매출'
-                : ''}
-          </Text>
-        )}
-
-        {isBankUpload ? (
-          <>
-            <Text style={styles.label}>통장 선택</Text>
-            {paymentSetupQuery.isLoading ? (
-              <Text style={styles.hint}>통장 목록 불러오는 중…</Text>
-            ) : activeBanks.length === 0 ? (
-              <Text style={styles.warn}>
-                등록된 통장이 없습니다. 법인 통장 · 카드 등록에서 통장을 먼저
-                등록해 주세요.
-              </Text>
-            ) : (
-              activeBanks.map((bank) => (
-                <Pressable
-                  key={bank.id}
-                  style={({ pressed }) => [
-                    styles.option,
-                    bankAccountId === bank.id && styles.optionActive,
-                    pressed && styles.optionPressed,
-                  ]}
-                  onPress={() => setBankAccountId(bank.id)}
-                >
-                  <Text
-                    style={[
-                      styles.optionTitle,
-                      bankAccountId === bank.id && styles.optionTitleActive,
-                    ]}
-                  >
-                    {bankLabel(bank)}
-                  </Text>
-                </Pressable>
-              ))
-            )}
-          </>
+    <>
+      <Stack.Screen options={{ title }} />
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+        {isMonthClosed ? (
+          <ErrorBanner
+            message={`${ledgerMonthLabel} 장부가 마감되었습니다. 추가 업로드는 마감 취소 후 가능합니다.`}
+          />
+        ) : isBankUploadLocked ? (
+          <ErrorBanner message={bankUploadLockMessage(summary)} />
         ) : null}
 
-        {needsCardPicker ? (
+        {isTaxInvoiceHub ? (
           <>
-            <Text style={styles.label}>카드 선택</Text>
-            {paymentSetupQuery.isLoading ? (
-              <Text style={styles.hint}>카드 목록 불러오는 중…</Text>
-            ) : (
-              activeCreditCards.map((card) => (
-                <Pressable
-                  key={card.id}
-                  style={({ pressed }) => [
-                    styles.option,
-                    paymentCardId === card.id && styles.optionActive,
-                    pressed && styles.optionPressed,
-                  ]}
-                  onPress={() => setPaymentCardId(card.id)}
-                >
-                  <Text
-                    style={[
-                      styles.optionTitle,
-                      paymentCardId === card.id && styles.optionTitleActive,
-                    ]}
-                  >
-                    {cardLabel(card)}
-                  </Text>
-                </Pressable>
-              ))
-            )}
-          </>
-        ) : null}
-
-        <PrimaryButton
-          title="파일 선택"
-          variant="secondary"
-          disabled={isUploadBlocked || isWaivableUploadBlocked}
-          onPress={pickFile}
-        />
-        {file ? (
-          <Text style={styles.fileName}>{file.name}</Text>
-        ) : (
-          <Text style={styles.hint}>CSV / Excel 파일</Text>
-        )}
-
-        <ErrorBanner error={uploadMutation.error} />
-        <PrimaryButton
-          title="업로드"
-          loading={uploadMutation.isPending}
-          disabled={!canUpload}
-          onPress={() => uploadMutation.mutate()}
-        />
-
-        {activeWaiveKind && !isMonthClosed && !isWaived ? (
-          <>
-            <Text style={styles.orDivider}>또는</Text>
-            <PrimaryButton
-              title={WAIVE_CONFIG[activeWaiveKind].button}
-              variant="secondary"
-              loading={waiveMutation.isPending}
-              onPress={() => confirmWaive(activeWaiveKind)}
+            <TaxInvoiceLegUploadCard
+              leg="purchase"
+              sectionTitle="매입 세금계산서"
+              guide="홈택스에서 받은 매입 세금계산서 Excel을 올려주세요. 이번 달 거래가 없으면 아래 없음 버튼을 눌러 주세요."
+              axis={summary?.expenseOccurrence?.taxInvoicePurchase}
+              year={year}
+              month={month}
+              monthLabel={ledgerMonthLabel}
+              isMonthClosed={isMonthClosed}
             />
-            <ErrorBanner error={waiveMutation.error} />
+            <TaxInvoiceLegUploadCard
+              leg="sales"
+              sectionTitle="매출 세금계산서"
+              guide="홈택스에서 받은 매출 세금계산서 Excel을 올려주세요. 이번 달 거래가 없으면 아래 없음 버튼을 눌러 주세요."
+              axis={summary?.expenseOccurrence?.taxInvoiceSales}
+              year={year}
+              month={month}
+              monthLabel={ledgerMonthLabel}
+              isMonthClosed={isMonthClosed}
+            />
           </>
-        ) : null}
-      </SurfaceCard>
-      )}
-    </ScrollView>
+        ) : (
+          <>
+            {uploadType === 'HOMETAX_EXCEL' && taxFlow ? (
+              <SurfaceCard compact style={styles.hintCard}>
+                <Text style={styles.flowHint}>
+                  {taxFlow === 'purchase'
+                    ? '홈택스에서 받은 매입 세금계산서 Excel을 올려주세요. 이번 달 거래가 없으면 아래 없음 버튼을 눌러 주세요.'
+                    : '홈택스에서 받은 매출 세금계산서 Excel을 올려주세요. 이번 달 거래가 없으면 아래 없음 버튼을 눌러 주세요.'}
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {isCardUpload ? (
+              <SurfaceCard compact style={styles.hintCard}>
+                <Text style={styles.flowHint}>
+                  등록한 법인카드 카드사 사이트에서 이번 달 사용내역을 다운받아
+                  올려주세요. 카드가 여러 장이면 카드별로 나눠 업로드해 주세요.
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {isCashReceiptUpload && !cashReceiptPurchaseWaived ? (
+              <SurfaceCard compact style={styles.hintCard}>
+                <Text style={styles.flowHint}>
+                  홈택스 → 조회/발급 → 「현금영수증」 매입 내역 Excel을
+                  올려주세요. 이번 달 현금 지출이 없으면 아래 「없음」으로
+                  처리하세요.
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {isCardSalesUpload && !cardSalesWaived ? (
+              <SurfaceCard compact style={styles.hintCard}>
+                <Text style={styles.flowHint}>
+                  홈택스 → 조회/발급 → 「신용카드·현금영수증 매출」에서 받은
+                  Excel을 올려주세요. B2C 매출이 없으면 아래 「없음」으로
+                  처리하세요.
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {focusedTaxLeg && focusedTaxLegWaived ? (
+              <SurfaceCard compact style={styles.waivedCard}>
+                <Text style={styles.waivedBadge}>해당 없음</Text>
+                <Text style={styles.waivedTitle}>
+                  {TAX_INVOICE_LEG_WAIVE[focusedTaxLeg].waivedTitle(
+                    ledgerMonthLabel,
+                  )}
+                </Text>
+                <Text style={styles.waivedHint}>
+                  {TAX_INVOICE_LEG_WAIVE[focusedTaxLeg].waivedHint}
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {activeSimpleWaiveKind && isSimpleWaived ? (
+              <SurfaceCard compact style={styles.waivedCard}>
+                <Text style={styles.waivedBadge}>해당 없음</Text>
+                <Text style={styles.waivedTitle}>
+                  {SIMPLE_WAIVE_CONFIG[activeSimpleWaiveKind].waivedTitle(
+                    ledgerMonthLabel,
+                  )}
+                </Text>
+                <Text style={styles.waivedHint}>
+                  {SIMPLE_WAIVE_CONFIG[activeSimpleWaiveKind].waivedHint}
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {showBankOrderHint ? (
+              <SurfaceCard compact style={styles.warnCard}>
+                <Text style={styles.orderHint}>
+                  카드·세금계산서를 먼저 올린 뒤 통장을 업로드하면 상계가
+                  수월합니다.
+                </Text>
+              </SurfaceCard>
+            ) : null}
+
+            {isSimpleWaived || focusedTaxLegWaived ? null : (
+              <SurfaceCard compact>
+                {!focusedMode ? (
+                  <>
+                    <Text style={styles.label}>업로드 종류</Text>
+                    {FOCUSED_UPLOAD_GROUPS.map((group) => {
+                      const active =
+                        uploadType === group.uploadType &&
+                        (group.taxFlow ?? null) === taxFlow;
+                      return (
+                        <Pressable
+                          key={`${group.uploadType}-${group.taxFlow ?? 'default'}`}
+                          style={({ pressed }) => [
+                            styles.option,
+                            active && styles.optionActive,
+                            pressed && styles.optionPressed,
+                          ]}
+                          onPress={() =>
+                            selectGroup(group.uploadType, group.taxFlow)
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.optionTitle,
+                              active && styles.optionTitleActive,
+                            ]}
+                          >
+                            {group.title}
+                          </Text>
+                          <Text style={styles.optionHint}>{group.hint}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                ) : null}
+
+                {isBankUpload ? (
+                  <>
+                    <Text style={styles.label}>통장 선택</Text>
+                    {paymentSetupQuery.isLoading ? (
+                      <Text style={styles.hint}>통장 목록 불러오는 중…</Text>
+                    ) : activeBanks.length === 0 ? (
+                      <Text style={styles.warn}>
+                        등록된 통장이 없습니다. 법인 통장 · 카드 등록에서 통장을
+                        먼저 등록해 주세요.
+                      </Text>
+                    ) : (
+                      activeBanks.map((bank) => (
+                        <Pressable
+                          key={bank.id}
+                          style={({ pressed }) => [
+                            styles.option,
+                            bankAccountId === bank.id && styles.optionActive,
+                            pressed && styles.optionPressed,
+                          ]}
+                          onPress={() => setBankAccountId(bank.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.optionTitle,
+                              bankAccountId === bank.id &&
+                                styles.optionTitleActive,
+                            ]}
+                          >
+                            {bankLabel(bank)}
+                          </Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </>
+                ) : null}
+
+                {needsCardPicker ? (
+                  <>
+                    <Text style={styles.label}>카드 선택</Text>
+                    {paymentSetupQuery.isLoading ? (
+                      <Text style={styles.hint}>카드 목록 불러오는 중…</Text>
+                    ) : (
+                      activeCreditCards.map((card) => (
+                        <Pressable
+                          key={card.id}
+                          style={({ pressed }) => [
+                            styles.option,
+                            paymentCardId === card.id && styles.optionActive,
+                            pressed && styles.optionPressed,
+                          ]}
+                          onPress={() => setPaymentCardId(card.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.optionTitle,
+                              paymentCardId === card.id &&
+                                styles.optionTitleActive,
+                            ]}
+                          >
+                            {cardLabel(card)}
+                          </Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </>
+                ) : null}
+
+                <PrimaryButton
+                  title="파일 선택"
+                  disabled={isUploadBlocked || isWaivableUploadBlocked}
+                  onPress={pickFile}
+                />
+                {file ? (
+                  <Text style={styles.fileName}>{file.name}</Text>
+                ) : (
+                  <Text style={styles.hint}>CSV / Excel 파일</Text>
+                )}
+
+                <ErrorBanner error={uploadMutation.error} />
+                <PrimaryButton
+                  title="업로드"
+                  loading={uploadMutation.isPending}
+                  disabled={!canUpload}
+                  onPress={() => uploadMutation.mutate()}
+                />
+
+                {focusedTaxLeg && !isMonthClosed ? (
+                  <>
+                    <PrimaryButton
+                      title={TAX_INVOICE_LEG_WAIVE[focusedTaxLeg].button}
+                      variant="accent"
+                      loading={focusedTaxWaiveMutation.isPending}
+                      onPress={confirmFocusedTaxWaive}
+                    />
+                    <ErrorBanner error={focusedTaxWaiveMutation.error} />
+                  </>
+                ) : null}
+
+                {activeSimpleWaiveKind && !isMonthClosed && !isSimpleWaived ? (
+                  <>
+                    <Text style={styles.orDivider}>또는</Text>
+                    <PrimaryButton
+                      title={SIMPLE_WAIVE_CONFIG[activeSimpleWaiveKind].button}
+                      variant="secondary"
+                      loading={waiveMutation.isPending}
+                      onPress={() => confirmSimpleWaive(activeSimpleWaiveKind)}
+                    />
+                    <ErrorBanner error={waiveMutation.error} />
+                  </>
+                ) : null}
+              </SurfaceCard>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
-  container: { padding: spacing.screen, paddingBottom: 32 },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    marginBottom: 16,
-    color: colors.text,
-  },
-  hintCard: { marginBottom: spacing.gap },
+  container: { padding: spacing.screen, paddingBottom: 32, gap: spacing.gap },
+  sectionCard: { gap: spacing.gap },
+  hintCard: { marginBottom: 0 },
   waivedCard: {
-    marginBottom: spacing.gap,
     backgroundColor: colors.okBg,
+    gap: 6,
   },
   waivedBadge: {
     alignSelf: 'flex-start',
@@ -623,9 +847,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-    marginBottom: 10,
+    marginBottom: 4,
     overflow: 'hidden',
   },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
   waivedTitle: {
     fontSize: 16,
     fontWeight: '600',
@@ -635,10 +860,9 @@ const styles = StyleSheet.create({
   waivedHint: {
     fontSize: 14,
     color: colors.textSecondary,
-    marginTop: 8,
     lineHeight: 20,
   },
-  warnCard: { marginBottom: spacing.gap, backgroundColor: colors.warnBg },
+  warnCard: { backgroundColor: colors.warnBg },
   label: {
     fontSize: 14,
     fontWeight: '600',
@@ -657,8 +881,8 @@ const styles = StyleSheet.create({
   optionTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
   optionTitleActive: { color: colors.primary },
   optionHint: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
-  selectedType: { fontSize: 14, color: colors.textSecondary, marginBottom: 8 },
   flowHint: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
+  legStatus: { fontSize: 13, color: colors.textMuted },
   orderHint: { fontSize: 14, color: colors.warnText, lineHeight: 20 },
   fileName: { marginVertical: 8, fontSize: 14, color: colors.text },
   hint: { color: colors.textMuted, marginBottom: 8 },

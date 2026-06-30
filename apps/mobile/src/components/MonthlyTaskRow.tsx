@@ -7,7 +7,6 @@ import { colors } from '@/theme/design';
 type Props = {
   order: number;
   title: string;
-  subtitle: string;
   status: TaskDisplayStatus;
   /** 카드·계산서 업로드 행 — docs/22 ✓ */
   uploadCheck?: UploadAxisCheckState | null;
@@ -17,7 +16,6 @@ type Props = {
 export function MonthlyTaskRow({
   order,
   title,
-  subtitle,
   status,
   uploadCheck = null,
   onPress,
@@ -39,7 +37,6 @@ export function MonthlyTaskRow({
       </View>
       <View style={styles.body}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
       <View style={styles.trailing}>
         {uploadCheck != null ? <CheckMark state={uploadCheck} /> : null}
@@ -134,12 +131,6 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingRight: 8 },
   trailing: { alignItems: 'flex-end', gap: 6 },
   title: { fontSize: 16, fontWeight: '600', color: colors.text },
-  subtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 3,
-    lineHeight: 18,
-  },
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 4,

@@ -95,7 +95,8 @@ export default function AnnualPayrollFilingScreen() {
           {!isFiled ? (
             <Text style={styles.hint}>
               발행된 급여대장(원천세 FILED)을 연간 합산합니다. 고용·산재보험
-              보수총액은 {data?.filingDueLabel}까지 토탈서비스에서 제출합니다.
+              보수총액은 {data?.filingDueLabel}까지 토탈서비스/EDI에서
+              제출합니다.
             </Text>
           ) : null}
         </SurfaceCard>
@@ -133,10 +134,6 @@ export default function AnnualPayrollFilingScreen() {
 
         {isReady && !isFiled && filing ? (
           <>
-            <Text style={styles.guide}>
-              {ediPayload?.guideMessage ??
-                '토탈서비스에 아래 값을 입력한 뒤 「EDI 신고 완료」를 눌러 주세요.'}
-            </Text>
             {ediPayload ? (
               <InsuranceTotalSalaryEdiReadyCard
                 filing={filing}
@@ -190,7 +187,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, gap: spacing.gap, paddingBottom: 40 },
   period: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
   hint: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
-  guide: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
   emptyCard: { backgroundColor: colors.background },
   emptyText: {
     fontSize: 14,

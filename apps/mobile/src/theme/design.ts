@@ -6,6 +6,8 @@ export const colors = {
   surface: '#FFFFFF',
   primary: '#3182F6',
   primarySoft: '#E8F3FF',
+  accent: '#7C5CF6',
+  accentSoft: '#F0EBFF',
   text: '#191F28',
   textSecondary: '#4E5968',
   textMuted: '#8B95A1',

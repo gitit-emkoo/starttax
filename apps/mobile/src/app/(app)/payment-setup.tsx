@@ -17,13 +17,12 @@ import {
 } from '@/api/endpoints/payment-setup';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { PrimaryButton } from '@/components/PrimaryButton';
-import {
-  CORPORATE_ACCOUNTS_HOME_PROMPT,
-  CORPORATE_ACCOUNTS_SCREEN_TITLE,
-} from '@/constants/corporateAccountsCopy';
+import { SurfaceCard } from '@/components/SurfaceCard';
+import { CORPORATE_ACCOUNTS_SCREEN_TITLE } from '@/constants/corporateAccountsCopy';
 import { deriveIssuerKeyFromIssuerName } from '@/lib/paymentCardIssuer';
 import { queryKeys } from '@/hooks/queries/keys';
 import { useSessionStore } from '@/stores/session.store';
+import { colors, spacing } from '@/theme/design';
 
 type BankForm = {
   id?: string;
@@ -79,15 +78,158 @@ function toCardForm(item: {
   };
 }
 
+function bankSummaryStatus(bank: BankForm): string {
+  const name = bank.displayName.trim() || bank.bankName.trim();
+  const last4 = bank.accountLast4.trim();
+  const parts: string[] = [];
+  if (name) parts.push(name);
+  if (last4.length === 4) parts.push(`···${last4}`);
+  if (!bank.id) {
+    parts.push('저장 전');
+  } else if (!bank.bankName.trim() || last4.length !== 4) {
+    parts.push('입력 미완료');
+  }
+  return parts.length > 0 ? parts.join(' · ') : '입력 대기';
+}
+
+function cloneBankForms(items: BankForm[]): BankForm[] {
+  return items.map((b) => ({ ...b }));
+}
+
+function cloneCardForms(items: CardForm[]): CardForm[] {
+  return items.map((c) => ({ ...c }));
+}
+
+function normalizeBank(bank: BankForm) {
+  return {
+    bankName: bank.bankName.trim(),
+    accountLast4: bank.accountLast4.trim(),
+    displayName: bank.displayName.trim(),
+    isActive: bank.isActive,
+  };
+}
+
+function normalizeCard(card: CardForm) {
+  return {
+    cardType: card.cardType,
+    issuerName: card.issuerName.trim(),
+    cardNumberLast4: card.cardNumberLast4.trim(),
+    linkedBankAccountId: card.linkedBankAccountId,
+    isActive: card.isActive,
+  };
+}
+
+function isBankItemDirty(bank: BankForm, baseline?: BankForm): boolean {
+  if (!bank.id) return true;
+  if (!baseline) return true;
+  const current = normalizeBank(bank);
+  const saved = normalizeBank(baseline);
+  return (
+    current.bankName !== saved.bankName ||
+    current.accountLast4 !== saved.accountLast4 ||
+    current.displayName !== saved.displayName ||
+    current.isActive !== saved.isActive
+  );
+}
+
+function isCardItemDirty(card: CardForm, baseline?: CardForm): boolean {
+  if (!card.id) return true;
+  if (!baseline) return true;
+  const current = normalizeCard(card);
+  const saved = normalizeCard(baseline);
+  return (
+    current.cardType !== saved.cardType ||
+    current.issuerName !== saved.issuerName ||
+    current.cardNumberLast4 !== saved.cardNumberLast4 ||
+    current.linkedBankAccountId !== saved.linkedBankAccountId ||
+    current.isActive !== saved.isActive
+  );
+}
+
+function isBanksSectionDirty(banks: BankForm[], baseline: BankForm[]): boolean {
+  if (banks.length !== baseline.length) return true;
+  return banks.some((bank) => {
+    const base = bank.id ? baseline.find((b) => b.id === bank.id) : undefined;
+    return isBankItemDirty(bank, base);
+  });
+}
+
+function isCardsSectionDirty(cards: CardForm[], baseline: CardForm[]): boolean {
+  if (cards.length !== baseline.length) return true;
+  return cards.some((card) => {
+    const base = card.id ? baseline.find((c) => c.id === card.id) : undefined;
+    return isCardItemDirty(card, base);
+  });
+}
+
+function cardSummaryStatus(
+  card: CardForm,
+  bankOptions: Array<{ id: string; label: string }>,
+): string {
+  const issuer = card.issuerName.trim();
+  const last4 = card.cardNumberLast4.trim();
+  const typeLabel = card.cardType === 'CREDIT' ? '신용' : '체크';
+  const linked = bankOptions.find((b) => b.id === card.linkedBankAccountId)?.label;
+  const parts: string[] = [];
+  if (issuer) parts.push(issuer);
+  if (last4.length === 4) parts.push(`···${last4}`);
+  parts.push(typeLabel);
+  if (linked) parts.push(`→ ${linked}`);
+  if (!card.id) {
+    parts.push('저장 전');
+  } else if (!issuer || last4.length !== 4 || !card.linkedBankAccountId) {
+    parts.push('입력 미완료');
+  }
+  return parts.length > 0 ? parts.join(' · ') : '입력 대기';
+}
+
 export default function PaymentSetupScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const corporationId = useSessionStore((s) => s.corporationId);
   const [banks, setBanks] = useState<BankForm[]>([]);
   const [cards, setCards] = useState<CardForm[]>([]);
+  const [baselineBanks, setBaselineBanks] = useState<BankForm[]>([]);
+  const [baselineCards, setBaselineCards] = useState<CardForm[]>([]);
   const [openBankKeys, setOpenBankKeys] = useState<Record<string, boolean>>({});
   const [openCardKeys, setOpenCardKeys] = useState<Record<string, boolean>>({});
   const [hydratedCorpId, setHydratedCorpId] = useState<string | null>(null);
+
+  const applyFormsFromServer = useCallback(
+    (
+      bankAccounts: Array<{
+        id: string;
+        bankName: string;
+        accountLast4: string;
+        displayName: string | null;
+        isActive: boolean;
+      }>,
+      serverCards: Array<{
+        id: string;
+        cardType: string;
+        issuerName: string;
+        issuerKey: string;
+        cardNumberLast4: string;
+        linkedBankAccountId: string | null;
+        isActive: boolean;
+      }>,
+    ) => {
+      const nextBanks = bankAccounts.map(toBankForm);
+      const nextCards = serverCards.map((c) =>
+        toCardForm({
+          ...c,
+          cardType: c.cardType as CorporationCardType,
+        }),
+      );
+      setBanks(nextBanks);
+      setCards(nextCards);
+      setBaselineBanks(cloneBankForms(nextBanks));
+      setBaselineCards(cloneCardForms(nextCards));
+      setOpenBankKeys({});
+      setOpenCardKeys({});
+    },
+    [],
+  );
 
   const setupQuery = useQuery({
     queryKey: queryKeys.paymentSetup(corporationId),
@@ -185,17 +327,7 @@ export default function PaymentSetupScreen() {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.paymentSetup(corporationId),
       });
-      setBanks(data.bankAccounts.map(toBankForm));
-      setCards(
-        data.cards.map((c) =>
-          toCardForm({
-            ...c,
-            cardType: c.cardType as CorporationCardType,
-          }),
-        ),
-      );
-      setOpenBankKeys({});
-      setOpenCardKeys({});
+      applyFormsFromServer(data.bankAccounts, data.cards);
       setHydratedCorpId(corporationId);
       Alert.alert('저장 완료', '법인 통장·카드 정보가 저장되었습니다.', [
         { text: '계속 등록', style: 'cancel' },
@@ -233,21 +365,33 @@ export default function PaymentSetupScreen() {
     if (!corporationId) {
       setBanks([]);
       setCards([]);
+      setBaselineBanks([]);
+      setBaselineCards([]);
+      setOpenBankKeys({});
+      setOpenCardKeys({});
       setHydratedCorpId(null);
       return;
     }
     if (!setupQuery.data || hydratedCorpId === corporationId) return;
-    setBanks(setupQuery.data.bankAccounts?.map(toBankForm) ?? []);
-    setCards(
-      (setupQuery.data.cards ?? []).map((c) =>
-        toCardForm({
-          ...c,
-          cardType: c.cardType as CorporationCardType,
-        }),
-      ),
+    applyFormsFromServer(
+      setupQuery.data.bankAccounts ?? [],
+      setupQuery.data.cards ?? [],
     );
     setHydratedCorpId(corporationId);
-  }, [corporationId, setupQuery.data, hydratedCorpId]);
+  }, [corporationId, setupQuery.data, hydratedCorpId, applyFormsFromServer]);
+
+  const isAnyBankOpen = useMemo(
+    () => Object.values(openBankKeys).some(Boolean),
+    [openBankKeys],
+  );
+  const isAnyCardOpen = useMemo(
+    () => Object.values(openCardKeys).some(Boolean),
+    [openCardKeys],
+  );
+  const banksShowSave =
+    isAnyBankOpen || isBanksSectionDirty(banks, baselineBanks);
+  const cardsShowSave =
+    isAnyCardOpen || isCardsSectionDirty(cards, baselineCards);
 
   function bankKey(bank: BankForm, idx: number): string {
     return bank.id ?? `new-bank-${idx}`;
@@ -257,19 +401,133 @@ export default function PaymentSetupScreen() {
     return card.id ?? `new-card-${idx}`;
   }
 
+  function findBankBaseline(bank: BankForm): BankForm | undefined {
+    if (!bank.id) return undefined;
+    return baselineBanks.find((b) => b.id === bank.id);
+  }
+
+  function findCardBaseline(card: CardForm): CardForm | undefined {
+    if (!card.id) return undefined;
+    return baselineCards.find((c) => c.id === card.id);
+  }
+
+  function toggleBankOpen(key: string, idx: number) {
+    const isOpen = !!openBankKeys[key];
+    if (!isOpen) {
+      setOpenBankKeys((prev) => ({ ...prev, [key]: true }));
+      return;
+    }
+
+    const bank = banks[idx];
+    const baseline = findBankBaseline(bank);
+    if (!isBankItemDirty(bank, baseline)) {
+      setOpenBankKeys((prev) => ({ ...prev, [key]: false }));
+      return;
+    }
+
+    Alert.alert(
+      '저장하지 않은 변경',
+      '수정한 내용이 있습니다. 저장하지 않고 접을까요?',
+      [
+        { text: '계속 수정', style: 'cancel' },
+        {
+          text: '접기',
+          onPress: () => {
+            if (!bank.id) {
+              setBanks((prev) => prev.filter((_, i) => i !== idx));
+              setOpenBankKeys({});
+              return;
+            }
+            if (baseline) {
+              setBanks((prev) =>
+                prev.map((b, i) => (i === idx ? { ...baseline } : b)),
+              );
+            }
+            setOpenBankKeys((prev) => ({ ...prev, [key]: false }));
+          },
+        },
+      ],
+    );
+  }
+
+  function toggleCardOpen(key: string, idx: number) {
+    const isOpen = !!openCardKeys[key];
+    if (!isOpen) {
+      setOpenCardKeys((prev) => ({ ...prev, [key]: true }));
+      return;
+    }
+
+    const card = cards[idx];
+    const baseline = findCardBaseline(card);
+    if (!isCardItemDirty(card, baseline)) {
+      setOpenCardKeys((prev) => ({ ...prev, [key]: false }));
+      return;
+    }
+
+    Alert.alert(
+      '저장하지 않은 변경',
+      '수정한 내용이 있습니다. 저장하지 않고 접을까요?',
+      [
+        { text: '계속 수정', style: 'cancel' },
+        {
+          text: '접기',
+          onPress: () => {
+            if (!card.id) {
+              setCards((prev) => prev.filter((_, i) => i !== idx));
+              setOpenCardKeys({});
+              return;
+            }
+            if (baseline) {
+              setCards((prev) =>
+                prev.map((c, i) => (i === idx ? { ...baseline } : c)),
+              );
+            }
+            setOpenCardKeys((prev) => ({ ...prev, [key]: false }));
+          },
+        },
+      ],
+    );
+  }
+
+  function handleAddBank() {
+    setBanks((prev) => {
+      const next = [
+        ...prev,
+        { bankName: '', accountLast4: '', displayName: '', isActive: true },
+      ];
+      const idx = next.length - 1;
+      const key = `new-bank-${idx}`;
+      setOpenBankKeys({ [key]: true });
+      return next;
+    });
+  }
+
+  function handleAddCard() {
+    setCards((prev) => {
+      const next = [
+        ...prev,
+        {
+          cardType: 'CREDIT' as const,
+          issuerName: '',
+          cardNumberLast4: '',
+          linkedBankAccountId: '',
+          isActive: true,
+        },
+      ];
+      const idx = next.length - 1;
+      const key = `new-card-${idx}`;
+      setOpenCardKeys({ [key]: true });
+      return next;
+    });
+  }
+
   return (
     <>
       <Stack.Screen options={{ title: CORPORATE_ACCOUNTS_SCREEN_TITLE }} />
-      <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{CORPORATE_ACCOUNTS_SCREEN_TITLE}</Text>
-      <Text style={styles.hint}>
-        {CORPORATE_ACCOUNTS_HOME_PROMPT} 카드에는 대금이 빠져나가는 법인 통장을
-        연결해 주세요.
-      </Text>
-
-      <ErrorBanner error={setupQuery.error} />
-      <ErrorBanner error={saveMutation.error} />
-
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+      >
       {setupQuery.isLoading ? (
         <Text style={styles.hint}>등록 정보 불러오는 중…</Text>
       ) : null}
@@ -280,28 +538,28 @@ export default function PaymentSetupScreen() {
         </Text>
       ) : null}
 
-      {setupQuery.isSuccess && banks.length === 0 && cards.length === 0 ? (
-        <Text style={styles.hint}>
-          등록된 통장·카드가 없습니다. 아래에서 통장을 추가한 뒤 저장해 주세요.
-        </Text>
-      ) : null}
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>등록한 통장</Text>
+      <SurfaceCard style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>법인통장</Text>
+        <ErrorBanner error={setupQuery.error} />
+        <ErrorBanner
+          error={
+            saveMutation.error && saveMutation.variables === 'banks'
+              ? saveMutation.error
+              : null
+          }
+        />
         {banks.map((bank, idx) => (
           <View key={bankKey(bank, idx)} style={styles.card}>
             <Pressable
               style={styles.summaryRow}
-              onPress={() =>
-                setOpenBankKeys((prev) => ({
-                  ...prev,
-                  [bankKey(bank, idx)]: !prev[bankKey(bank, idx)],
-                }))
-              }
+              onPress={() => toggleBankOpen(bankKey(bank, idx), idx)}
             >
-              <Text style={styles.summaryTitle}>
-                {bank.bankName.trim() || `통장 ${idx + 1}`}
-              </Text>
+              <View style={styles.summaryText}>
+                <Text style={styles.summaryTitle}>
+                  {bank.bankName.trim() || bank.displayName.trim() || `통장 ${idx + 1}`}
+                </Text>
+                <Text style={styles.summaryStatus}>{bankSummaryStatus(bank)}</Text>
+              </View>
               <Text style={styles.summaryHint}>
                 {openBankKeys[bankKey(bank, idx)] ? '접기' : '더보기'}
               </Text>
@@ -346,56 +604,53 @@ export default function PaymentSetupScreen() {
             ) : null}
           </View>
         ))}
-        <PrimaryButton
-          title="통장 추가"
-          variant="secondary"
-          onPress={() =>
-            setBanks((prev) => {
-              const next = [
-                ...prev,
-                { bankName: '', accountLast4: '', displayName: '', isActive: true },
-              ];
-              const idx = next.length - 1;
-              const key = `new-bank-${idx}`;
-              setOpenBankKeys((prevOpen) => ({ ...prevOpen, [key]: true }));
-              return next;
-            })
-          }
-        />
-        <PrimaryButton
-          title="통장 저장"
-          loading={saveMutation.isPending && saveMutation.variables === 'banks'}
-          disabled={
-            (saveMutation.isPending && saveMutation.variables === 'banks') ||
-            (setupQuery.isLoading && !setupQuery.data) ||
-            !corporationId
-          }
-          onPress={() => {
-            if (saveMutation.isPending) return;
-            saveMutation.mutate('banks');
-          }}
-        />
-      </View>
+        {banksShowSave ? (
+          <PrimaryButton
+            title="통장 저장"
+            loading={saveMutation.isPending && saveMutation.variables === 'banks'}
+            disabled={
+              (saveMutation.isPending && saveMutation.variables === 'banks') ||
+              (saveMutation.isPending && saveMutation.variables === 'cards') ||
+              (setupQuery.isLoading && !setupQuery.data) ||
+              !corporationId
+            }
+            onPress={() => {
+              if (saveMutation.isPending) return;
+              saveMutation.mutate('banks');
+            }}
+          />
+        ) : (
+          <PrimaryButton
+            title="통장 추가"
+            disabled={!corporationId}
+            onPress={handleAddBank}
+          />
+        )}
+      </SurfaceCard>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>등록한 카드</Text>
-        {cards.length === 0 ? (
-          <Text style={styles.hint}>등록된 카드가 없습니다. 카드 추가를 눌러주세요.</Text>
-        ) : null}
+      <SurfaceCard style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>법인카드</Text>
+        <ErrorBanner
+          error={
+            saveMutation.error && saveMutation.variables === 'cards'
+              ? saveMutation.error
+              : null
+          }
+        />
         {cards.map((card, idx) => (
           <View key={cardKey(card, idx)} style={styles.card}>
             <Pressable
               style={styles.summaryRow}
-              onPress={() =>
-                setOpenCardKeys((prev) => ({
-                  ...prev,
-                  [cardKey(card, idx)]: !prev[cardKey(card, idx)],
-                }))
-              }
+              onPress={() => toggleCardOpen(cardKey(card, idx), idx)}
             >
-              <Text style={styles.summaryTitle}>
-                {card.issuerName.trim() || `카드 ${idx + 1}`}
-              </Text>
+              <View style={styles.summaryText}>
+                <Text style={styles.summaryTitle}>
+                  {card.issuerName.trim() || `카드 ${idx + 1}`}
+                </Text>
+                <Text style={styles.summaryStatus}>
+                  {cardSummaryStatus(card, bankOptions)}
+                </Text>
+              </View>
               <Text style={styles.summaryHint}>
                 {openCardKeys[cardKey(card, idx)] ? '접기' : '더보기'}
               </Text>
@@ -480,112 +735,110 @@ export default function PaymentSetupScreen() {
             ) : null}
           </View>
         ))}
-        <PrimaryButton
-          title="카드 추가"
-          variant="secondary"
-          onPress={() =>
-            setCards((prev) => {
-              const next = [
-                ...prev,
-                {
-                  cardType: 'CREDIT' as const,
-                  issuerName: '',
-                  cardNumberLast4: '',
-                  linkedBankAccountId: '',
-                  isActive: true,
-                },
-              ];
-              const idx = next.length - 1;
-              const key = `new-card-${idx}`;
-              setOpenCardKeys((prevOpen) => ({ ...prevOpen, [key]: true }));
-              return next;
-            })
-          }
-        />
-        <PrimaryButton
-          title="카드 저장"
-          loading={saveMutation.isPending && saveMutation.variables === 'cards'}
-          disabled={
-            (saveMutation.isPending && saveMutation.variables === 'cards') ||
-            !corporationId
-          }
-          onPress={() => {
-            if (saveMutation.isPending) return;
-            saveMutation.mutate('cards');
-          }}
-        />
-      </View>
+        {cardsShowSave ? (
+          <PrimaryButton
+            title="카드 저장"
+            loading={saveMutation.isPending && saveMutation.variables === 'cards'}
+            disabled={
+              (saveMutation.isPending && saveMutation.variables === 'cards') ||
+              (saveMutation.isPending && saveMutation.variables === 'banks') ||
+              !corporationId
+            }
+            onPress={() => {
+              if (saveMutation.isPending) return;
+              saveMutation.mutate('cards');
+            }}
+          />
+        ) : (
+          <PrimaryButton
+            title="카드 추가"
+            disabled={!corporationId}
+            onPress={handleAddCard}
+          />
+        )}
+      </SurfaceCard>
 
-      <View style={styles.footer}>
-        <PrimaryButton
-          title="홈으로"
-          variant="secondary"
-          onPress={() => router.replace('/home' as '/closing')}
-        />
-        <Text style={styles.footerHint}>
-          통장만 등록해도 홈에서 급여·원천세 설정을 이어갈 수 있습니다. 카드는
-          업로드 전에 등록해 주세요.
-        </Text>
-      </View>
+      <Pressable
+        style={styles.homeLink}
+        onPress={() => router.replace('/home' as '/closing')}
+      >
+        <Text style={styles.homeLinkText}>홈으로</Text>
+      </Pressable>
     </ScrollView>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, backgroundColor: '#fff', gap: 12 },
-  title: { fontSize: 22, fontWeight: '700' },
-  hint: { color: '#64748b', marginBottom: 8 },
-  section: { marginTop: 8, gap: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: '700' },
+  scroll: { flex: 1, backgroundColor: colors.background },
+  container: {
+    padding: spacing.screen,
+    paddingBottom: 32,
+    gap: spacing.gap,
+  },
+  hint: { color: colors.textMuted, marginBottom: 4 },
+  sectionCard: { gap: spacing.gap },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
   card: {
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: colors.handle,
+    borderRadius: 12,
+    padding: 12,
     gap: 8,
+    backgroundColor: colors.surface,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.handle,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
+    color: colors.text,
   },
   row: { flexDirection: 'row', gap: 8 },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
+  summaryText: { flex: 1, gap: 2 },
   summaryTitle: { fontSize: 15, fontWeight: '600' },
-  summaryHint: { fontSize: 12, color: '#64748b' },
+  summaryStatus: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  summaryHint: { fontSize: 12, color: colors.textMuted },
   pill: {
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.handle,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   pillActive: {
-    borderColor: '#2563eb',
-    backgroundColor: '#eff6ff',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
-  fieldLabel: { fontSize: 13, color: '#334155', marginTop: 2 },
-  fieldHint: { fontSize: 12, color: '#64748b', lineHeight: 17 },
+  fieldLabel: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  fieldHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   option: {
     padding: 8,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.handle,
     borderRadius: 8,
   },
   optionActive: {
-    borderColor: '#2563eb',
-    backgroundColor: '#eff6ff',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
-  warn: { color: '#b45309' },
-  footer: { marginTop: 16, gap: 8, paddingBottom: 24 },
-  footerHint: { fontSize: 12, color: '#64748b', lineHeight: 18 },
+  warn: { color: colors.warnText },
+  homeLink: {
+    alignSelf: 'center',
+    paddingVertical: 8,
+  },
+  homeLinkText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.primary,
+  },
 });
 

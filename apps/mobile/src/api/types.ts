@@ -127,7 +127,13 @@ export interface ClosingMonthlySummaryData {
       confirmed: number;
       waived: boolean;
     };
-    taxInvoice: {
+    taxInvoicePurchase: {
+      uploaded: boolean;
+      pending: number;
+      confirmed: number;
+      waived: boolean;
+    };
+    taxInvoiceSales: {
       uploaded: boolean;
       pending: number;
       confirmed: number;

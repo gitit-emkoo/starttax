@@ -118,8 +118,14 @@ export class VatEligibilityService {
       if (occurrence.card.uploaded && !occurrence.cardAxisReady) {
         reasons.push(`${year}년 ${month}월 카드 거래 확인이 필요합니다.`);
       }
-      if (occurrence.taxInvoice.uploaded && !occurrence.taxAxisReady) {
-        reasons.push(`${year}년 ${month}월 세금계산서 거래 확인이 필요합니다.`);
+      if (!occurrence.taxAxisReady) {
+        const legs = [
+          occurrence.taxInvoicePurchase,
+          occurrence.taxInvoiceSales,
+        ];
+        if (legs.some((leg) => leg.uploaded)) {
+          reasons.push(`${year}년 ${month}월 세금계산서 거래 확인이 필요합니다.`);
+        }
       }
     }
 

@@ -67,13 +67,13 @@ export type EmployedIncomeHometaxPayload = {
   filingMonth: number;
   taxYearLabel: string;
   filingDueLabel: string;
-  navPath: string;
   formSelection: string;
   totalPayment: string;
   withholdingTax: string;
   totalLocalTax: string;
   payeeCount: number;
   filedMonthCount: number;
+  setupLines: PaymentStatementHometaxFieldLine[];
   employeeBlocks: EmployedIncomeHometaxEmployeeBlock[];
   summaryLines: PaymentStatementHometaxFieldLine[];
   footnotes: string[];

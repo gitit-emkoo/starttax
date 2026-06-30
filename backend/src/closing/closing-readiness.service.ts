@@ -339,16 +339,25 @@ export class ClosingReadinessService {
           ],
         },
       },
-      select: { sourceType: true, status: true },
+      select: {
+        sourceType: true,
+        status: true,
+        sourceFile: { select: { taxInvoiceDirection: true } },
+      },
     });
-    const [cardSalesWaived, taxInvoiceWaived, cashReceiptPurchaseWaived] =
+    const [cardSalesWaived, taxInvoicePurchaseWaived, taxInvoiceSalesWaived, cashReceiptPurchaseWaived] =
       await Promise.all([
         this.monthlyTaskWaive.isCardSalesWaived(
           corporationId,
           range.year,
           range.month,
         ),
-        this.monthlyTaskWaive.isTaxInvoiceWaived(
+        this.monthlyTaskWaive.isTaxInvoicePurchaseWaived(
+          corporationId,
+          range.year,
+          range.month,
+        ),
+        this.monthlyTaskWaive.isTaxInvoiceSalesWaived(
           corporationId,
           range.year,
           range.month,
@@ -359,9 +368,15 @@ export class ClosingReadinessService {
           range.month,
         ),
       ]);
-    const base = buildExpenseOccurrenceSummary(rows, {
+    const occurrenceRows = rows.map((row) => ({
+      sourceType: row.sourceType,
+      status: row.status,
+      taxInvoiceDirection: row.sourceFile?.taxInvoiceDirection ?? null,
+    }));
+    const base = buildExpenseOccurrenceSummary(occurrenceRows, {
       cardSalesWaived,
-      taxInvoiceWaived,
+      taxInvoicePurchaseWaived,
+      taxInvoiceSalesWaived,
       cashReceiptPurchaseWaived,
     });
 

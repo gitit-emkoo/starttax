@@ -122,12 +122,22 @@ export function postCardSalesWaive(
   );
 }
 
-export function postTaxInvoiceWaive(
+export function postTaxInvoicePurchaseWaive(
   year: number,
   month: number,
 ): Promise<{ waivedAt: string }> {
   return apiRequest<{ waivedAt: string }>(
-    `/closing/tax-invoice-waive?${monthQuery(year, month)}`,
+    `/closing/tax-invoice-purchase-waive?${monthQuery(year, month)}`,
+    { method: 'POST' },
+  );
+}
+
+export function postTaxInvoiceSalesWaive(
+  year: number,
+  month: number,
+): Promise<{ waivedAt: string }> {
+  return apiRequest<{ waivedAt: string }>(
+    `/closing/tax-invoice-sales-waive?${monthQuery(year, month)}`,
     { method: 'POST' },
   );
 }

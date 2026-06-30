@@ -39,7 +39,8 @@ const emptySettlement = {
 const completeExpenseFlow = {
   card: { uploaded: true, pending: 0, confirmed: 1 },
   cardSales: { uploaded: false, pending: 0, confirmed: 0, waived: true },
-  taxInvoice: { uploaded: true, pending: 0, confirmed: 1, waived: false },
+  taxInvoicePurchase: { uploaded: true, pending: 0, confirmed: 1, waived: false },
+  taxInvoiceSales: { uploaded: true, pending: 0, confirmed: 1, waived: false },
   cashReceiptPurchase: { uploaded: false, pending: 0, confirmed: 0, waived: true },
   bank: { uploaded: true },
   cardAxisReady: true,
@@ -60,7 +61,8 @@ const completeExpenseFlow = {
 const emptyExpenseFlow = {
   card: { uploaded: false, pending: 0, confirmed: 0 },
   cardSales: { uploaded: false, pending: 0, confirmed: 0, waived: false },
-  taxInvoice: { uploaded: false, pending: 0, confirmed: 0, waived: false },
+  taxInvoicePurchase: { uploaded: false, pending: 0, confirmed: 0, waived: false },
+  taxInvoiceSales: { uploaded: false, pending: 0, confirmed: 0, waived: false },
   cashReceiptPurchase: { uploaded: false, pending: 0, confirmed: 0, waived: false },
   bank: { uploaded: false },
   cardAxisReady: false,

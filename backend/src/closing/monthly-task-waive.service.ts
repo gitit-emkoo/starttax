@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   MonthlyTaskWaiveKey,
+  TaxInvoiceDirection,
   TransactionSourceType,
   UploadType,
 } from '@prisma/client';
@@ -8,6 +9,11 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { ClosingMonthGuardService } from './closing-month-guard.service';
 import { AppException } from '../common/errors/app.exception';
 import { ErrorCodes } from '../common/errors/error-codes';
+
+const TAX_INVOICE_SOURCE_TYPES: TransactionSourceType[] = [
+  TransactionSourceType.TAX_INVOICE,
+  TransactionSourceType.HOMETAX_EXCEL,
+];
 
 const WAIVE_SOURCE_TYPES: Record<
   MonthlyTaskWaiveKey,
@@ -19,10 +25,9 @@ const WAIVE_SOURCE_TYPES: Record<
   [MonthlyTaskWaiveKey.CASH_RECEIPT_PURCHASE_UPLOAD]: [
     TransactionSourceType.CASH_RECEIPT,
   ],
-  [MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD]: [
-    TransactionSourceType.TAX_INVOICE,
-    TransactionSourceType.HOMETAX_EXCEL,
-  ],
+  [MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD]: TAX_INVOICE_SOURCE_TYPES,
+  [MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD]: TAX_INVOICE_SOURCE_TYPES,
+  [MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD]: TAX_INVOICE_SOURCE_TYPES,
 };
 
 const WAIVE_CONFLICT_MESSAGE: Record<MonthlyTaskWaiveKey, string> = {
@@ -32,15 +37,11 @@ const WAIVE_CONFLICT_MESSAGE: Record<MonthlyTaskWaiveKey, string> = {
     '이미 현금영수증 매입 자료가 있어 「없음」으로 처리할 수 없습니다',
   [MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD]:
     '이미 세금계산서 자료가 있어 「없음」으로 처리할 수 없습니다',
+  [MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD]:
+    '이미 매입 세금계산서 자료가 있어 「없음」으로 처리할 수 없습니다',
+  [MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD]:
+    '이미 매출 세금계산서 자료가 있어 「없음」으로 처리할 수 없습니다',
 };
-
-const UPLOAD_TYPE_WAIVE_KEYS: Partial<Record<UploadType, MonthlyTaskWaiveKey>> =
-  {
-    [UploadType.HOMETAX_CARD_SALES]: MonthlyTaskWaiveKey.CARD_SALES_UPLOAD,
-    [UploadType.CASH_RECEIPT]: MonthlyTaskWaiveKey.CASH_RECEIPT_PURCHASE_UPLOAD,
-    [UploadType.HOMETAX_EXCEL]: MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
-    [UploadType.TAX_INVOICE]: MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
-  };
 
 @Injectable()
 export class MonthlyTaskWaiveService {
@@ -68,6 +69,19 @@ export class MonthlyTaskWaiveService {
     return row != null;
   }
 
+  private async isLegacyTaxInvoiceWaived(
+    corporationId: string,
+    year: number,
+    month: number,
+  ): Promise<boolean> {
+    return this.isWaived(
+      corporationId,
+      year,
+      month,
+      MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
+    );
+  }
+
   async isCardSalesWaived(
     corporationId: string,
     year: number,
@@ -81,17 +95,38 @@ export class MonthlyTaskWaiveService {
     );
   }
 
-  async isTaxInvoiceWaived(
+  async isTaxInvoicePurchaseWaived(
     corporationId: string,
     year: number,
     month: number,
   ): Promise<boolean> {
-    return this.isWaived(
-      corporationId,
-      year,
-      month,
-      MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
-    );
+    const [legacy, purchase] = await Promise.all([
+      this.isLegacyTaxInvoiceWaived(corporationId, year, month),
+      this.isWaived(
+        corporationId,
+        year,
+        month,
+        MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD,
+      ),
+    ]);
+    return legacy || purchase;
+  }
+
+  async isTaxInvoiceSalesWaived(
+    corporationId: string,
+    year: number,
+    month: number,
+  ): Promise<boolean> {
+    const [legacy, sales] = await Promise.all([
+      this.isLegacyTaxInvoiceWaived(corporationId, year, month),
+      this.isWaived(
+        corporationId,
+        year,
+        month,
+        MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD,
+      ),
+    ]);
+    return legacy || sales;
   }
 
   async isCashReceiptPurchaseWaived(
@@ -105,6 +140,48 @@ export class MonthlyTaskWaiveService {
       month,
       MonthlyTaskWaiveKey.CASH_RECEIPT_PURCHASE_UPLOAD,
     );
+  }
+
+  private monthDateRange(year: number, month: number) {
+    return {
+      gte: new Date(Date.UTC(year, month - 1, 1)),
+      lt: new Date(Date.UTC(year, month, 1)),
+    };
+  }
+
+  private taxInvoiceDirectionFilter(
+    direction: TaxInvoiceDirection,
+  ): object {
+    if (direction === TaxInvoiceDirection.SALES) {
+      return {
+        sourceFile: { taxInvoiceDirection: TaxInvoiceDirection.SALES },
+      };
+    }
+    return {
+      OR: [
+        { sourceFile: { taxInvoiceDirection: TaxInvoiceDirection.PURCHASE } },
+        { sourceFile: { taxInvoiceDirection: null } },
+        { sourceFile: { is: null } },
+      ],
+    };
+  }
+
+  private async hasTaxInvoiceInMonth(
+    corporationId: string,
+    year: number,
+    month: number,
+    direction: TaxInvoiceDirection,
+  ): Promise<boolean> {
+    const row = await this.prisma.transactionRaw.findFirst({
+      where: {
+        corporationId,
+        sourceType: { in: TAX_INVOICE_SOURCE_TYPES },
+        transactionDate: this.monthDateRange(year, month),
+        ...this.taxInvoiceDirectionFilter(direction),
+      },
+      select: { id: true },
+    });
+    return row != null;
   }
 
   async waiveTask(
@@ -121,10 +198,7 @@ export class MonthlyTaskWaiveService {
       where: {
         corporationId,
         sourceType: { in: sourceTypes },
-        transactionDate: {
-          gte: new Date(Date.UTC(year, month - 1, 1)),
-          lt: new Date(Date.UTC(year, month, 1)),
-        },
+        transactionDate: this.monthDateRange(year, month),
       },
       select: { id: true },
     });
@@ -136,6 +210,16 @@ export class MonthlyTaskWaiveService {
       );
     }
 
+    return this.upsertWaive(corporationId, year, month, userId, taskKey);
+  }
+
+  private async upsertWaive(
+    corporationId: string,
+    year: number,
+    month: number,
+    userId: string,
+    taskKey: MonthlyTaskWaiveKey,
+  ): Promise<{ waivedAt: string }> {
     const row = await this.prisma.corporationMonthlyTaskWaive.upsert({
       where: {
         corporationId_year_month_taskKey: {
@@ -176,18 +260,63 @@ export class MonthlyTaskWaiveService {
     );
   }
 
-  async waiveTaxInvoiceUpload(
+  async waiveTaxInvoicePurchaseUpload(
     corporationId: string,
     year: number,
     month: number,
     userId: string,
   ): Promise<{ waivedAt: string }> {
-    return this.waiveTask(
+    await this.monthGuard.assertMonthOpen(corporationId, year, month);
+    if (
+      await this.hasTaxInvoiceInMonth(
+        corporationId,
+        year,
+        month,
+        TaxInvoiceDirection.PURCHASE,
+      )
+    ) {
+      throw new AppException(
+        ErrorCodes.VALIDATION_ERROR,
+        WAIVE_CONFLICT_MESSAGE[MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD],
+        HttpStatus.CONFLICT,
+      );
+    }
+    return this.upsertWaive(
       corporationId,
       year,
       month,
       userId,
-      MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
+      MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD,
+    );
+  }
+
+  async waiveTaxInvoiceSalesUpload(
+    corporationId: string,
+    year: number,
+    month: number,
+    userId: string,
+  ): Promise<{ waivedAt: string }> {
+    await this.monthGuard.assertMonthOpen(corporationId, year, month);
+    if (
+      await this.hasTaxInvoiceInMonth(
+        corporationId,
+        year,
+        month,
+        TaxInvoiceDirection.SALES,
+      )
+    ) {
+      throw new AppException(
+        ErrorCodes.VALIDATION_ERROR,
+        WAIVE_CONFLICT_MESSAGE[MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD],
+        HttpStatus.CONFLICT,
+      );
+    }
+    return this.upsertWaive(
+      corporationId,
+      year,
+      month,
+      userId,
+      MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD,
     );
   }
 
@@ -235,13 +364,35 @@ export class MonthlyTaskWaiveService {
     );
   }
 
+  private async resolveTaxInvoiceWaiveKey(
+    uploadedFileId: string,
+  ): Promise<MonthlyTaskWaiveKey> {
+    const file = await this.prisma.uploadedFile.findUnique({
+      where: { id: uploadedFileId },
+      select: { taxInvoiceDirection: true },
+    });
+    return file?.taxInvoiceDirection === TaxInvoiceDirection.SALES
+      ? MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD
+      : MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD;
+  }
+
   /** 업로드 성공 시 해당 파일 거래가 속한 귀속월 waive 해제 */
   async clearWaiveForUpload(
     corporationId: string,
     uploadedFileId: string,
     uploadType: UploadType,
   ): Promise<void> {
-    const taskKey = UPLOAD_TYPE_WAIVE_KEYS[uploadType];
+    let taskKey: MonthlyTaskWaiveKey | null = null;
+    if (uploadType === UploadType.HOMETAX_CARD_SALES) {
+      taskKey = MonthlyTaskWaiveKey.CARD_SALES_UPLOAD;
+    } else if (uploadType === UploadType.CASH_RECEIPT) {
+      taskKey = MonthlyTaskWaiveKey.CASH_RECEIPT_PURCHASE_UPLOAD;
+    } else if (
+      uploadType === UploadType.HOMETAX_EXCEL ||
+      uploadType === UploadType.TAX_INVOICE
+    ) {
+      taskKey = await this.resolveTaxInvoiceWaiveKey(uploadedFileId);
+    }
     if (!taskKey) return;
 
     const rows = await this.prisma.transactionRaw.findMany({
@@ -258,6 +409,17 @@ export class MonthlyTaskWaiveService {
       if (seen.has(key)) continue;
       seen.add(key);
       await this.clearWaive(corporationId, year, month, taskKey);
+      if (
+        taskKey === MonthlyTaskWaiveKey.TAX_INVOICE_PURCHASE_UPLOAD ||
+        taskKey === MonthlyTaskWaiveKey.TAX_INVOICE_SALES_UPLOAD
+      ) {
+        await this.clearWaive(
+          corporationId,
+          year,
+          month,
+          MonthlyTaskWaiveKey.TAX_INVOICE_UPLOAD,
+        );
+      }
     }
   }
 

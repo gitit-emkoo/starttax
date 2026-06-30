@@ -1,4 +1,5 @@
 import {
+  TaxInvoiceDirection,
   TransactionSourceType,
   TransactionStatus,
 } from '@prisma/client';
@@ -29,7 +30,8 @@ export type PayrollExpenseGate = {
 export type ExpenseOccurrenceSummary = {
   card: ExpenseOccurrenceAxisCounts;
   cardSales: WaivableOccurrenceCounts;
-  taxInvoice: WaivableOccurrenceCounts;
+  taxInvoicePurchase: WaivableOccurrenceCounts;
+  taxInvoiceSales: WaivableOccurrenceCounts;
   cashReceiptPurchase: WaivableOccurrenceCounts;
   bank: BankOccurrenceCounts;
   cardAxisReady: boolean;
@@ -42,8 +44,17 @@ export type ExpenseOccurrenceSummary = {
   monthExpenseFlowReady: boolean;
 };
 
+export type ExpenseOccurrenceRow = {
+  sourceType: TransactionSourceType;
+  status: TransactionStatus;
+  taxInvoiceDirection?: TaxInvoiceDirection | null;
+};
+
 export type MonthlyTaskWaiveFlags = {
   cardSalesWaived?: boolean;
+  taxInvoicePurchaseWaived?: boolean;
+  taxInvoiceSalesWaived?: boolean;
+  /** @deprecated legacy — both legs treated as waived */
   taxInvoiceWaived?: boolean;
   cashReceiptPurchaseWaived?: boolean;
 };
@@ -96,6 +107,28 @@ function isWaivableAxisReady(axis: WaivableOccurrenceCounts): boolean {
   return axis.waived || isAxisReady(axis);
 }
 
+function isLegacyTaxInvoiceWaived(waives: MonthlyTaskWaiveFlags): boolean {
+  return waives.taxInvoiceWaived === true;
+}
+
+function taxInvoiceLeg(
+  direction: TaxInvoiceDirection | null | undefined,
+): 'purchase' | 'sales' {
+  return direction === TaxInvoiceDirection.SALES ? 'sales' : 'purchase';
+}
+
+function applyRowToAxis(
+  target: ExpenseOccurrenceAxisCounts,
+  status: TransactionStatus,
+): void {
+  target.uploaded = true;
+  if (status === TransactionStatus.ACCOUNTING_CONFIRMED) {
+    target.confirmed += 1;
+  } else if (PENDING_STATUSES.has(status)) {
+    target.pending += 1;
+  }
+}
+
 const PAYROLL_EXPENSE_READY_DEFAULT: PayrollExpenseGate = {
   applies: false,
   filingStatus: null,
@@ -104,12 +137,18 @@ const PAYROLL_EXPENSE_READY_DEFAULT: PayrollExpenseGate = {
 };
 
 export function buildExpenseOccurrenceSummary(
-  rows: Array<{ sourceType: TransactionSourceType; status: TransactionStatus }>,
+  rows: ExpenseOccurrenceRow[],
   waives: MonthlyTaskWaiveFlags = {},
 ): ExpenseOccurrenceSummary {
+  const legacyTaxWaived = isLegacyTaxInvoiceWaived(waives);
   const card = emptyAxis();
   const cardSales = emptyWaivableAxis(waives.cardSalesWaived === true);
-  const taxInvoice = emptyWaivableAxis(waives.taxInvoiceWaived === true);
+  const taxInvoicePurchase = emptyWaivableAxis(
+    waives.taxInvoicePurchaseWaived === true || legacyTaxWaived,
+  );
+  const taxInvoiceSales = emptyWaivableAxis(
+    waives.taxInvoiceSalesWaived === true || legacyTaxWaived,
+  );
   const cashReceiptPurchase = emptyWaivableAxis(
     waives.cashReceiptPurchaseWaived === true,
   );
@@ -122,43 +161,34 @@ export function buildExpenseOccurrenceSummary(
     }
 
     if (CARD_SALES_SOURCES.has(row.sourceType)) {
-      cardSales.uploaded = true;
-      if (row.status === TransactionStatus.ACCOUNTING_CONFIRMED) {
-        cardSales.confirmed += 1;
-      } else if (PENDING_STATUSES.has(row.status)) {
-        cardSales.pending += 1;
-      }
+      applyRowToAxis(cardSales, row.status);
       continue;
     }
 
     if (CASH_RECEIPT_PURCHASE_SOURCES.has(row.sourceType)) {
-      cashReceiptPurchase.uploaded = true;
-      if (row.status === TransactionStatus.ACCOUNTING_CONFIRMED) {
-        cashReceiptPurchase.confirmed += 1;
-      } else if (PENDING_STATUSES.has(row.status)) {
-        cashReceiptPurchase.pending += 1;
-      }
+      applyRowToAxis(cashReceiptPurchase, row.status);
       continue;
     }
 
-    const target = CARD_SOURCES.has(row.sourceType)
-      ? card
-      : TAX_SOURCES.has(row.sourceType)
-        ? taxInvoice
-        : null;
-    if (!target) continue;
-
-    target.uploaded = true;
-    if (row.status === TransactionStatus.ACCOUNTING_CONFIRMED) {
-      target.confirmed += 1;
-    } else if (PENDING_STATUSES.has(row.status)) {
-      target.pending += 1;
+    if (CARD_SOURCES.has(row.sourceType)) {
+      applyRowToAxis(card, row.status);
+      continue;
     }
+
+    if (!TAX_SOURCES.has(row.sourceType)) continue;
+
+    const leg = taxInvoiceLeg(row.taxInvoiceDirection);
+    applyRowToAxis(
+      leg === 'sales' ? taxInvoiceSales : taxInvoicePurchase,
+      row.status,
+    );
   }
 
   const cardAxisReady = isAxisReady(card);
   const cardSalesAxisReady = isWaivableAxisReady(cardSales);
-  const taxAxisReady = isWaivableAxisReady(taxInvoice);
+  const taxPurchaseReady = isWaivableAxisReady(taxInvoicePurchase);
+  const taxSalesReady = isWaivableAxisReady(taxInvoiceSales);
+  const taxAxisReady = taxPurchaseReady && taxSalesReady;
   const cashReceiptPurchaseAxisReady = isWaivableAxisReady(cashReceiptPurchase);
   const bankAxisReady = bank.uploaded;
   const monthExpenseFlowReady =
@@ -167,7 +197,8 @@ export function buildExpenseOccurrenceSummary(
   return {
     card,
     cardSales,
-    taxInvoice,
+    taxInvoicePurchase,
+    taxInvoiceSales,
     cashReceiptPurchase,
     bank,
     cardAxisReady,

@@ -10,6 +10,8 @@ export type EmployedIncomeEmployeeAggregate = {
   taxableSalary: number;
   withholdingTax: number;
   localTax: number;
+  /** 귀속연도 중 퇴사 — 홈택스 연말정산구분 안내용 */
+  isMidYearResignation: boolean;
 };
 
 export type EmployedIncomeAggregation = {
@@ -39,7 +41,10 @@ export function aggregateEmployedIncomeFromSnapshots(input: {
     (m) => !filedSet.has(m),
   );
 
-  const byEmployee = new Map<string, EmployedIncomeEmployeeAggregate>();
+  const byEmployee = new Map<
+    string,
+    EmployedIncomeEmployeeAggregate & { terminatedAt: Date | null }
+  >();
 
   for (const snap of input.snapshots) {
     if (!filedSet.has(snap.month)) continue;
@@ -56,6 +61,8 @@ export function aggregateEmployedIncomeFromSnapshots(input: {
         taxableSalary: snap.taxableSalary,
         withholdingTax: snap.withholdingTax,
         localTax: snap.localTax,
+        terminatedAt: snap.employee.terminatedAt,
+        isMidYearResignation: false,
       });
       continue;
     }
@@ -66,11 +73,19 @@ export function aggregateEmployedIncomeFromSnapshots(input: {
     existing.taxableSalary += snap.taxableSalary;
     existing.withholdingTax += snap.withholdingTax;
     existing.localTax += snap.localTax;
+    if (snap.employee.terminatedAt) {
+      existing.terminatedAt = snap.employee.terminatedAt;
+    }
   }
 
-  const employees = [...byEmployee.values()].sort((a, b) =>
-    a.payeeName.localeCompare(b.payeeName, 'ko'),
-  );
+  const employees = [...byEmployee.values()]
+    .map(({ terminatedAt, ...row }) => ({
+      ...row,
+      isMidYearResignation:
+        terminatedAt != null &&
+        terminatedAt.getUTCFullYear() === input.taxYear,
+    }))
+    .sort((a, b) => a.payeeName.localeCompare(b.payeeName, 'ko'));
 
   const totals = employees.reduce(
     (acc, row) => ({

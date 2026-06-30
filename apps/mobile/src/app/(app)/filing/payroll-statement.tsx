@@ -90,10 +90,10 @@ export default function PayrollStatementFilingScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <SurfaceCard>
           <Text style={styles.period}>{data?.taxYearLabel} 귀속</Text>
-          {!isFiled ? (
+          {!isFiled && !isReady ? (
             <Text style={styles.hint}>
-              발행된 급여대장(원천세 FILED)을 연간 합산합니다. 홈택스 제출은{' '}
-              {data?.filingDueLabel}에 진행합니다.
+              FILED 급여대장 {data?.filedMonthCount ?? 0}개월 합산 · 제출{' '}
+              {data?.filingDueLabel}
             </Text>
           ) : null}
         </SurfaceCard>
@@ -122,10 +122,6 @@ export default function PayrollStatementFilingScreen() {
 
         {isReady && !isFiled && filing ? (
           <>
-            <Text style={styles.guide}>
-              {employedPayload?.guideMessage ??
-                '홈택스에 아래 값을 입력한 뒤 「홈택스 신고 완료」를 눌러 주세요.'}
-            </Text>
             {employedPayload ? (
               <EmployedIncomeHometaxReadyCard
                 filing={filing}
@@ -179,7 +175,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, gap: spacing.gap, paddingBottom: 40 },
   period: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
   hint: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
-  guide: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
   emptyCard: { backgroundColor: colors.background },
   emptyText: {
     fontSize: 14,

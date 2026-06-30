@@ -171,7 +171,7 @@ export default function WithholdingFilingScreen() {
 
   function promptGoToSetupForChange() {
     Alert.alert(
-      '급여·보험 수정',
+      '급여/보험 수정',
       '숫자는 홈 「급여」에서 수정합니다. 원천세 화면에서는 바꿀 수 없어요.',
       [
         { text: '취소', style: 'cancel' },
@@ -213,18 +213,20 @@ export default function WithholdingFilingScreen() {
   return (
     <>
       <Stack.Screen options={{ title: '원천세 신고' }} />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
-        <Text style={styles.lead}>
-          {monthLabel} 귀속 급여를 확인하고 홈택스에 넣을 값을 안내합니다.
-        </Text>
-
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.container,
+          setupRequired && styles.containerSetupRequired,
+        ]}
+      >
         {monthStatusQuery.isLoading || prepareMutation.isPending ? (
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.primary} style={styles.loader} />
         ) : setupRequired ? (
           <SurfaceCard style={styles.card}>
             <Text style={styles.cardTitle}>기초자료 등록이 필요합니다</Text>
             <Text style={styles.hint}>
-              원천세 신고 전에 대표·직원 기본급과 공제 정보를 등록해 주세요.
+              원천세 신고 전에 대표/직원 기본급과 공제 정보를 등록해 주세요.
             </Text>
             <PrimaryButton
               title="기초자료 등록"
@@ -236,7 +238,7 @@ export default function WithholdingFilingScreen() {
             <SurfaceCard style={styles.card}>
               <Text style={styles.cardTitle}>이번 달도 지난달과 같나요?</Text>
               <Text style={styles.hint}>
-                급여·4대보험에 등록된 기본값으로 계산했습니다. 변동이 없으면
+                급여/4대보험에 등록된 기본값으로 계산했습니다. 변동이 없으면
                 「맞아요」, 바뀐 항목이 있으면 「변동 있어요」를 눌러 기초자료를
                 수정한 뒤 다시 확인해 주세요.
               </Text>
@@ -251,8 +253,8 @@ export default function WithholdingFilingScreen() {
                     ) : null}
                   </View>
                   <Text style={styles.lineMeta}>
-                    총급여 {formatAmount(line.grossSalary)}원 · 원천세{' '}
-                    {formatAmount(line.withholdingTax)}원 · 지방{' '}
+                    총급여 {formatAmount(line.grossSalary)}원 / 원천세{' '}
+                    {formatAmount(line.withholdingTax)}원 / 지방{' '}
                     {formatAmount(line.localTax)}원
                   </Text>
                 </View>
@@ -356,7 +358,11 @@ export default function WithholdingFilingScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
   container: { padding: spacing.screen, gap: spacing.gap, paddingBottom: 40 },
-  lead: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
+  containerSetupRequired: {
+    flexGrow: 1,
+    paddingTop: 56,
+  },
+  loader: { marginTop: 24 },
   card: { gap: 10 },
   cardTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
   guide: {

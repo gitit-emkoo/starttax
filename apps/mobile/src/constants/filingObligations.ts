@@ -1,5 +1,30 @@
 /** docs/02 §5 — 홈 신고 섹션 (시즌·트리거 SSoT) */
 
+/** 홈 「신고」 ⓘ 바텀시트 */
+export const FILING_SECTION_FLOW_GUIDE = {
+  title: '신고 사용 안내',
+  lead: '장부/급여 정리가 끝난 뒤, 여기서 신고값을 확인하고 홈택스에 넣어 제출하세요.',
+  steps: [
+    {
+      label: '① 할 일 마감',
+      desc: '이번 달 할 일을 끝까지 처리한 뒤, 홈 하단에서 월 마감을 완료합니다.',
+    },
+    {
+      label: '② 신고값 확인',
+      desc: '신고 항목을 눌러 앱이 준비한 입력값/안내를 확인합니다.',
+    },
+    {
+      label: '③ 홈택스 제출',
+      desc: '화면 안내에 따라 홈택스에 입력하고 실제로 제출합니다.',
+    },
+    {
+      label: '④ 완료 처리',
+      desc: '제출이 끝나면 앱에서 신고 완료를 눌러 마무리합니다.',
+    },
+  ],
+  footnote: '보수총액 신고는 고용/산재 EDI에 입력합니다.',
+} as const;
+
 export type FilingObligationId =
   | 'withholding'
   | 'vat'

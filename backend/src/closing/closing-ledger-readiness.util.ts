@@ -39,12 +39,22 @@ function expenseFlowPendingReasons(
     });
   }
   if (!expense.taxAxisReady) {
+    const purchase = expense.taxInvoicePurchase;
+    const sales = expense.taxInvoiceSales;
+    const purchaseDone = purchase.waived || purchase.uploaded;
+    const salesDone = sales.waived || sales.uploaded;
+    let message = '세금계산서 매입·매출 업로드가 필요합니다';
+    if (purchaseDone && !salesDone) {
+      message = '매출 세금계산서 업로드 또는 「매출 없음」이 필요합니다';
+    } else if (!purchaseDone && salesDone) {
+      message = '매입 세금계산서 업로드 또는 「매입 없음」이 필요합니다';
+    } else if (purchase.uploaded || sales.uploaded) {
+      message = '세금계산서 회계확정이 남아 있습니다';
+    }
     reasons.push({
       code: ClosingReadinessRule.TAX_INVOICE_AXIS_INCOMPLETE,
       count: 1,
-      message: expense.taxInvoice.uploaded
-        ? '세금계산서 회계확정이 남아 있습니다'
-        : '세금계산서 업로드가 필요합니다',
+      message,
     });
   }
   if (!expense.bankAxisReady) {

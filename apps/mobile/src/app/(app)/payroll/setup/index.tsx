@@ -31,6 +31,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { SurfaceCard } from '@/components/SurfaceCard';
 import { queryKeys } from '@/hooks/queries/keys';
 import { formatIsoDateLabel } from '@/lib/date-input';
+import { formatAmount } from '@/lib/format';
 import { currentYearMonth, formatMonthLabel } from '@/lib/month';
 import { partitionSetupEmployees } from '@/lib/payroll-setup-employees';
 import { colors, spacing } from '@/theme/design';
@@ -70,22 +71,46 @@ type EmployeePatchBody = {
   terminatedAt: string | null;
 };
 
+function isEmployeeSetupSaved(employee: EmployeeRecord): boolean {
+  return employee.baseSalary != null && employee.baseSalary > 0;
+}
+
+function shouldStartExpanded(
+  employee: EmployeeRecord,
+  showCancel?: boolean,
+): boolean {
+  return showCancel === true || !isEmployeeSetupSaved(employee);
+}
+
+function formatBaseSalaryLabel(baseSalary: number | null): string {
+  if (baseSalary == null || baseSalary <= 0) return '미입력';
+  return `${formatAmount(baseSalary)}원`;
+}
+
 function EmployeeCard({
   employee,
   onSaved,
+  onSetupComplete,
   saveContext,
   onReturnHome,
   previewYear,
   previewMonth,
   snapshotLine,
+  showCancel,
+  onCancelPress,
+  cancelLoading,
 }: {
   employee: EmployeeRecord;
   onSaved: () => Promise<void>;
+  onSetupComplete?: () => void;
   saveContext?: 'withholding' | 'home';
   onReturnHome?: () => void;
   previewYear: number;
   previewMonth: number;
   snapshotLine?: PayrollSnapshotLine;
+  showCancel?: boolean;
+  onCancelPress?: () => void;
+  cancelLoading?: boolean;
 }) {
   const [name, setName] = useState(employee.name);
   const [baseSalary, setBaseSalary] = useState(
@@ -108,6 +133,15 @@ function EmployeeCard({
   );
   const [resignModalOpen, setResignModalOpen] = useState(false);
   const [resignModalError, setResignModalError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(() =>
+    shouldStartExpanded(employee, showCancel),
+  );
+
+  useEffect(() => {
+    if (shouldStartExpanded(employee, showCancel)) {
+      setExpanded(true);
+    }
+  }, [employee.id, employee.baseSalary, showCancel]);
 
   const previewInput = useMemo(
     () => ({
@@ -159,6 +193,60 @@ function EmployeeCard({
 
   const isResigned = terminationDate != null;
 
+  function isDirty(): boolean {
+    return (
+      name.trim() !== employee.name ||
+      (Number(baseSalary) || 0) !== (employee.baseSalary ?? 0) ||
+      (Number(meal) || 0) !== employee.defaultNonTaxableMeal ||
+      (Number(familyCount) || 1) !== employee.dependentFamilyCount ||
+      (Number(children) || 0) !== employee.childrenUnder20Count ||
+      insurance !== employee.insuranceApplied ||
+      (terminationDate ?? null) !== (employee.terminatedAt?.slice(0, 10) ?? null)
+    );
+  }
+
+  function handleExpandPress() {
+    if (expanded) return;
+    setExpanded(true);
+  }
+
+  function handleCollapsePress() {
+    if (!expanded) return;
+    if (showCancel || !isEmployeeSetupSaved(employee)) {
+      return;
+    }
+    if (isDirty()) {
+      Alert.alert(
+        '저장하지 않은 변경',
+        '수정한 내용이 있습니다. 저장하지 않고 접을까요?',
+        [
+          { text: '계속 수정', style: 'cancel' },
+          {
+            text: '접기',
+            onPress: () => {
+              setName(employee.name);
+              setBaseSalary(
+                employee.baseSalary != null ? String(employee.baseSalary) : '',
+              );
+              setMeal(
+                employee.defaultNonTaxableMeal > 0
+                  ? String(employee.defaultNonTaxableMeal)
+                  : '',
+              );
+              setFamilyCount(String(employee.dependentFamilyCount));
+              setChildren(String(employee.childrenUnder20Count));
+              setInsurance(employee.insuranceApplied);
+              setTerminationDate(employee.terminatedAt?.slice(0, 10) ?? null);
+              setExpanded(false);
+            },
+          },
+        ],
+      );
+      return;
+    }
+    setExpanded(false);
+  }
+
   function buildPatchBody(terminatedAt: string | null): EmployeePatchBody {
     return {
       name: name.trim(),
@@ -173,6 +261,11 @@ function EmployeeCard({
 
   async function afterSaveSuccess() {
     await onSaved();
+    onSetupComplete?.();
+    const savedSalary = Number(baseSalary) || 0;
+    if (savedSalary > 0) {
+      setExpanded(false);
+    }
     if (saveContext) {
       Alert.alert('저장 완료', saveSuccessMessage(saveContext), [
         { text: '확인', onPress: onReturnHome },
@@ -295,14 +388,48 @@ function EmployeeCard({
   return (
     <>
       <SurfaceCard style={styles.card}>
-        <View style={styles.titleRow}>
-          <Text style={styles.cardTitle}>{name.trim() || employee.name}</Text>
-          {employee.isRepresentative ? <RepresentativeBadge /> : null}
-          {isResigned && terminationDate ? (
-            <ResignationBadge terminatedAt={terminationDate} />
+        <Pressable
+          onPress={
+            expanded
+              ? isEmployeeSetupSaved(employee) && !showCancel
+                ? handleCollapsePress
+                : undefined
+              : handleExpandPress
+          }
+          style={styles.cardHeaderPressable}
+          accessibilityRole="button"
+          accessibilityLabel={
+            expanded
+              ? `${employee.name} 기초자료 접기`
+              : `${employee.name} 기초자료 펼치기`
+          }
+        >
+          <View style={styles.cardHeaderRow}>
+            <View style={styles.titleRow}>
+              <Text style={styles.cardTitle}>{name.trim() || employee.name}</Text>
+              {employee.isRepresentative ? <RepresentativeBadge /> : null}
+              {isResigned && terminationDate ? (
+                <ResignationBadge terminatedAt={terminationDate} />
+              ) : null}
+            </View>
+            <Text style={styles.cardChevron}>
+              {!expanded
+                ? '›'
+                : isEmployeeSetupSaved(employee) && !showCancel
+                  ? '∨'
+                  : ''}
+            </Text>
+          </View>
+          {!expanded ? (
+            <Text style={styles.collapsedMeta}>
+              기본급 {formatBaseSalaryLabel(employee.baseSalary)} · 4대보험{' '}
+              {employee.insuranceApplied ? '적용' : '미적용'}
+            </Text>
           ) : null}
-        </View>
+        </Pressable>
 
+        {expanded ? (
+          <>
         <Text style={styles.label}>이름</Text>
         <TextInput style={styles.input} value={name} onChangeText={setName} />
 
@@ -391,17 +518,33 @@ function EmployeeCard({
           </>
         ) : null}
 
-        <PrimaryButton
-          title="저장"
-          loading={
-            saveMutation.isPending || saveWithInsuranceResetMutation.isPending
-          }
-          onPress={handleSavePress}
-        />
+        <View style={showCancel ? styles.cardActions : undefined}>
+          {showCancel ? (
+            <PrimaryButton
+              title="취소"
+              variant="secondary"
+              onPress={onCancelPress}
+              loading={cancelLoading}
+              disabled={saveMutation.isPending || cancelLoading}
+              style={styles.cardActionBtn}
+            />
+          ) : null}
+          <PrimaryButton
+            title="저장"
+            loading={
+              saveMutation.isPending || saveWithInsuranceResetMutation.isPending
+            }
+            disabled={cancelLoading}
+            onPress={handleSavePress}
+            style={showCancel ? styles.cardActionBtn : undefined}
+          />
+        </View>
         <ErrorBanner
           error={saveMutation.error ?? saveWithInsuranceResetMutation.error}
         />
         <ErrorBanner error={clearResignMutation.error} />
+          </>
+        ) : null}
       </SurfaceCard>
 
       {!employee.isRepresentative ? (
@@ -434,6 +577,9 @@ export default function PayrollSetupScreen() {
       ? 'home'
       : undefined;
   const [newName, setNewName] = useState('');
+  const [pendingNewEmployeeId, setPendingNewEmployeeId] = useState<string | null>(
+    null,
+  );
   const { year: previewYear, month: previewMonth } = useMemo(
     () => currentYearMonth(),
     [],
@@ -450,16 +596,43 @@ export default function PayrollSetupScreen() {
     enabled: employeesQuery.isSuccess,
   });
 
+  const canAddEmployee = newName.trim().length > 0;
+
   const { active: activeEmployees, resigned: resignedEmployees } =
     partitionSetupEmployees(employeesQuery.data ?? []);
 
   const addMutation = useMutation({
     mutationFn: () => postEmployee({ name: newName.trim() }),
-    onSuccess: async () => {
+    onSuccess: async (employee) => {
       setNewName('');
+      setPendingNewEmployeeId(employee.id);
       await refreshAll();
     },
   });
+
+  const cancelNewEmployeeMutation = useMutation({
+    mutationFn: (employeeId: string) =>
+      patchEmployee(employeeId, { isActive: false }),
+    onSuccess: async () => {
+      setPendingNewEmployeeId(null);
+      await refreshAll();
+    },
+  });
+
+  function handleCancelNewEmployee(employeeId: string, employeeName: string) {
+    Alert.alert(
+      '직원 추가 취소',
+      `${employeeName} 님 등록을 취소할까요?\n입력한 내용은 저장되지 않습니다.`,
+      [
+        { text: '닫기', style: 'cancel' },
+        {
+          text: '취소',
+          style: 'destructive',
+          onPress: () => cancelNewEmployeeMutation.mutate(employeeId),
+        },
+      ],
+    );
+  }
 
   async function refreshAll() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.employees() });
@@ -473,12 +646,10 @@ export default function PayrollSetupScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '급여 기초 · 4대보험' }} />
+      <Stack.Screen options={{ title: '급여 기초/4대보험' }} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
         <Text style={styles.lead}>
-          대표·직원의 기본급·4대보험·공제 정보를 관리합니다. 원천세 신고는 이
-          숫자를 불러와 계산하며, 신고 완료 시 발행된 급여대장은 별도 목록에
-          쌓입니다.
+          대표/직원의 기본급과 4대보험 공제정보를 관리합니다.
         </Text>
 
         {fromWithholding ? (
@@ -500,6 +671,11 @@ export default function PayrollSetupScreen() {
               key={employee.id}
               employee={employee}
               onSaved={refreshAll}
+              onSetupComplete={() => {
+                if (pendingNewEmployeeId === employee.id) {
+                  setPendingNewEmployeeId(null);
+                }
+              }}
               saveContext={saveContext}
               onReturnHome={() => router.replace('/(app)/home')}
               previewYear={previewYear}
@@ -507,6 +683,11 @@ export default function PayrollSetupScreen() {
               snapshotLine={snapshotsQuery.data?.lines.find(
                 (line) => line.employeeId === employee.id,
               )}
+              showCancel={employee.id === pendingNewEmployeeId}
+              onCancelPress={() =>
+                handleCancelNewEmployee(employee.id, employee.name)
+              }
+              cancelLoading={cancelNewEmployeeMutation.isPending}
             />
           ))
         )}
@@ -520,25 +701,14 @@ export default function PayrollSetupScreen() {
             onChangeText={setNewName}
           />
           <PrimaryButton
+            key={canAddEmployee ? 'add-ready' : 'add-idle'}
             title="직원 추가"
-            variant="secondary"
+            variant={canAddEmployee ? 'primary' : 'secondary'}
             loading={addMutation.isPending}
-            disabled={!newName.trim()}
+            disabled={!canAddEmployee}
             onPress={() => addMutation.mutate()}
           />
           <ErrorBanner error={addMutation.error} />
-        </SurfaceCard>
-
-        <SurfaceCard style={styles.card}>
-          <Text style={styles.cardTitle}>발행된 급여대장</Text>
-          <Text style={styles.hint}>
-            원천세 신고를 완료한 달의 급여대장을 모아 둡니다.
-          </Text>
-          <PrimaryButton
-            title="발행 목록 보기"
-            variant="secondary"
-            onPress={() => router.push('/payroll/issued' as '/closing')}
-          />
         </SurfaceCard>
 
         {!employeesQuery.isLoading && resignedEmployees.length > 0 ? (
@@ -566,6 +736,25 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  cardHeaderPressable: { gap: 4 },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.gap,
+  },
+  cardChevron: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.textMuted,
+    lineHeight: 22,
+    paddingTop: 1,
+  },
+  collapsedMeta: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 19,
+  },
   badge: {
     backgroundColor: colors.primarySoft,
     paddingHorizontal: 8,
@@ -602,4 +791,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
     marginTop: 2,
   },
+  cardActions: {
+    flexDirection: 'row',
+    gap: spacing.gap,
+  },
+  cardActionBtn: { flex: 1, marginVertical: 0 },
 });

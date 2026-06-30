@@ -75,7 +75,17 @@ export function cardUploadCheckState(
 export function taxUploadCheckState(
   summary: ClosingMonthlySummaryData | undefined,
 ): UploadAxisCheckState {
-  return uploadAxisCheckState(getExpenseOccurrence(summary)?.taxInvoice);
+  const expense = getExpenseOccurrence(summary);
+  if (expense?.taxAxisReady) return 'DONE';
+  const purchase = expense?.taxInvoicePurchase;
+  const sales = expense?.taxInvoiceSales;
+  if (
+    (purchase?.uploaded && purchase.pending > 0) ||
+    (sales?.uploaded && sales.pending > 0)
+  ) {
+    return 'PENDING_REVIEW';
+  }
+  return 'NOT_STARTED';
 }
 
 export function isTaskPressable(
